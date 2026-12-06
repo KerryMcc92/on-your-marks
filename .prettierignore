@@ -1,0 +1,6 @@
+# Left as they are: writing (Markdown), npm's own files and the copied fonts.
+*.md
+package-lock.json
+node_modules/
+public/fonts/
+.wrangler/

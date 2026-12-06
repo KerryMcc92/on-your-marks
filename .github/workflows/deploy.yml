@@ -1,0 +1,65 @@
+# Deploys the app to Cloudflare – only when Kerry presses "Run workflow" in GitHub (Actions → Deploy → Run workflow).
+# Nothing deploys on its own.
+#
+#  - Staging: choose "staging".
+#  - Production: choose "production" AND type the word production in the confirm box. Staging always comes first.
+#
+# Every check runs first, in this same run; a failed check means nothing is deployed.
+#
+# Needs two repository secrets, which Kerry adds herself (Settings → Secrets and variables → Actions):
+#   CLOUDFLARE_API_TOKEN   a Cloudflare API token made from the "Edit Cloudflare Workers" template
+#   CLOUDFLARE_ACCOUNT_ID  the Cloudflare account ID (shown on the Workers overview page)
+# They are never written in this repository or given to the AI.
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      target:
+        description: Where to deploy
+        type: choice
+        options: [staging, production]
+        default: staging
+      confirm:
+        description: For production only – type the word production
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-${{ inputs.target }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Production needs the word typed
+        if: ${{ inputs.target == 'production' && inputs.confirm != 'production' }}
+        run: |
+          echo "To deploy to production, type the word production in the confirm box."
+          exit 1
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      - name: Every check first
+        run: npm run check
+      - name: Deploy to staging
+        if: ${{ inputs.target == 'staging' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy
+      - name: Deploy to production
+        if: ${{ inputs.target == 'production' && inputs.confirm == 'production' }}
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: npx wrangler deploy --env production

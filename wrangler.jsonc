@@ -1,0 +1,30 @@
+// On Your Marks – Cloudflare settings.
+//
+// A plain `npx wrangler deploy` goes to STAGING (the top level below). Production is only ever reached on purpose,
+// with `npx wrangler deploy --env production`, and only when Kerry asks.
+//
+// No secrets live here. From build 002 the database address and the push key are set by Kerry with
+// `npx wrangler secret put …` (or in Cloudflare's dashboard) – never written in this file or given to the AI.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "on-your-marks-staging",
+  "main": "worker/index.js",
+  "compatibility_date": "2026-12-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": {
+    "directory": "./public",
+    "binding": "ASSETS",
+    "html_handling": "auto-trailing-slash",
+    "not_found_handling": "404-page",
+    "run_worker_first": ["/api/*"],
+  },
+  "vars": { "ENVIRONMENT": "staging" },
+  "observability": { "enabled": true },
+  "env": {
+    "production": {
+      "name": "on-your-marks",
+      "vars": { "ENVIRONMENT": "production" },
+    },
+  },
+}

@@ -1,0 +1,88 @@
+# Runs every check on every push, so "all checks passed on this exact commit" can be seen in GitHub.
+# Needs no secrets: the checks fake every service. It deploys nothing and touches neither staging nor production.
+name: Checks
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  checks:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+      # Each is its own step and runs even if an earlier one failed, so one run shows everything that's wrong.
+      - name: Code layout (Prettier)
+        if: ${{ !cancelled() }}
+        run: npm run format:check
+      - name: Code slips (ESLint)
+        if: ${{ !cancelled() }}
+        run: npm run lint
+      - name: The Worker
+        if: ${{ !cancelled() }}
+        run: npm run test:worker
+      - name: The app, in a browser
+        if: ${{ !cancelled() }}
+        run: npm test
+
+  # The browser checks again in WebKit, Safari's engine, which every iPhone uses. Its own job, so a Safari-only
+  # failure shows as such.
+  safari:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps webkit
+      - name: The app, in Safari's engine
+        env:
+          OYM_BROWSER: webkit
+        run: npm test
+
+  # A security scan on every push. No account and no key: the tools and their rules are fetched at fixed versions.
+  #  - npm audit: known vulnerabilities in the packages the project uses (fails at "moderate" or worse).
+  #  - Semgrep with its open rules (JavaScript, TypeScript, secrets) over the app and the Worker;
+  #    tests/security-scan.mjs fails only on a finding not already looked at (security/accepted-findings.json).
+  security:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - name: Known vulnerabilities in packages (npm audit)
+        if: ${{ !cancelled() }}
+        run: npm audit --audit-level=moderate
+      - name: Code patterns and secrets (Semgrep, open rules)
+        if: ${{ !cancelled() }}
+        run: |
+          pip install --quiet semgrep==1.187.0
+          git clone --quiet https://github.com/semgrep/semgrep-rules /tmp/semgrep-rules
+          git -C /tmp/semgrep-rules checkout --quiet a5ad1714f00c9f7fde980cab0ea1d6dc6d414fd2
+          semgrep scan --metrics=off --quiet --json -o semgrep.json \
+            --config /tmp/semgrep-rules/javascript --config /tmp/semgrep-rules/typescript \
+            --config /tmp/semgrep-rules/generic/secrets \
+            public worker
+          node tests/security-scan.mjs semgrep.json

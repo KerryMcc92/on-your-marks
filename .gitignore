@@ -1,0 +1,19 @@
+# Installed by npm
+node_modules/
+
+# Secrets: never in the repository. They live in Cloudflare's secrets store, set by Kerry.
+.env
+.env.*
+.dev.vars
+.dev.vars.*
+*.pem
+
+# Wrangler's own working files
+.wrangler/
+
+# Checks' leftovers and editor clutter
+test-results/
+semgrep.json
+*.log
+.DS_Store
+Thumbs.db

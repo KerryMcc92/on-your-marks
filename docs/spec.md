@@ -1,0 +1,34 @@
+# On Your Marks – running spec
+
+What the app is, the decisions in force (with what was rejected), and what each build changed and why. Newest build first. The full workout programme and the build plan are also kept in the "Exercise app" Project on claude.ai.
+
+## Decisions in force
+
+- **For:** Mark (47), one user. Goals: strength, balance, cardio, VO2 max, bone density. Kit: kettlebells, Concept2 BikeErg, resistance bands, walking.
+- **Name and look:** On Your Marks; athletics track – track red #B83A25, lane lines, Barlow Condensed headings, Inter body.
+- **Programme:** comes ready-made. A six-day cycle (Strength A, Engine, Walk, Strength B, Steady + Balance, Rest), four rounds with different exercises each round, Round 4 lighter, then round again a notch harder. Mark can edit, add, remove or swap exercises for this round or every round, and restore the starting plan. *Rejected:* a weekly (Mon–Sun) plan; Mark typing in every exercise himself.
+- **Moving on:** the cycle moves on when Mark finishes or skips a session, never just because a day passes. "Do it tomorrow" keeps his place.
+- **Recorded:** ticks, the weight actually used, how a session felt (easy / about right / hard), and his history. Used to suggest going heavier.
+- **Alerts:** morning heads-up at his time; evening nudge only if nothing's ticked; a rest-day message.
+- **Hosting:** one Cloudflare Worker serving the app, the API and the alert schedule, on a free `workers.dev` address (Kerry: "A"). *Rejected:* Cloudflare Pages plus a separate Worker for the schedule (two things to deploy and keep in step).
+- **Database:** Neon Postgres, separate staging and production projects built from the same migrations; only the Worker talks to it. *Rejected:* Supabase (Kerry prefers Neon for new apps).
+- **Sign-in:** passkey (Face ID). Lost passkey: Kerry makes a new one-time setup code and Mark re-registers; his data is kept. *Rejected:* emailed codes; a private link with no sign-in; a recovery code Mark keeps.
+- **Accounts:** Kerry's own GitHub, Cloudflare and Neon accounts (a family app, not a business), with two-step sign-in on each.
+- **Build standard:** Kerry's app build standard, without the parts meant for businesses with customers – no owner area, pause switch, formal privacy notice or owner guide; Mark gets a one-page guide instead. Everything else stays (Kerry: "Yes", 6 Dec 2026).
+- **Deploying:** Kerry presses Run on GitHub's Deploy workflow; it runs every check first. Nothing deploys on its own. *Alternative still open to Kerry:* deploying from her laptop with `npx wrangler deploy`.
+- **Passkeys belong to one web address.** Moving to a different address later means Mark registers again.
+
+## Builds
+
+### Build 001 – the start (6 Dec 2026)
+
+- The repository, `CLAUDE.md`, `README.md`, this spec.
+- Tooling: Prettier, ESLint, exact package versions, Node 22.
+- The Worker (`worker/index.js`): serves the app and answers `/api/health` (up, build, environment). API answers are JSON, never cached, carry the same protections as the app, and never show internal error text.
+- Security headers (`public/_headers`): scripts, styles, fonts and connections from the app's own address only; no framing; HSTS for a year.
+- The app shell in the track design: Today shows a sample Strength A, Round 1 session (clearly marked as a preview); exercises tick off and the progress bar follows; Plan and Alerts are placeholders; Do it tomorrow and Skip say they arrive later.
+- Offline copy (`sw.js`): versioned per build, network first, only complete successful answers saved, the API never saved, an update bar Mark controls. Fixed while building: the very first install no longer reloads the page.
+- Icons (drawn by `tools/make-icons.mjs`) and self-hosted fonts.
+- Checks: 16 app checks in a real browser under the real headers (build numbers, no inline scripts, offline list, module rules, wording, headers, health, Today, ticking, tabs, phone widths, accessibility basics, 404, offline opening), 5 Worker checks, and the security scan (Semgrep and npm audit) on GitHub. Also tried on Cloudflare's own local runtime (`wrangler dev`): headers, health, 404 and the `/index.html` redirect behave the same.
+- GitHub workflows: checks on every push (no secrets), and a Deploy workflow Kerry runs by hand.
+- Status: built, not yet deployed.
