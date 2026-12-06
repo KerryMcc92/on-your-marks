@@ -9,7 +9,7 @@
    - A new version installs and waits. The app offers "A new version is ready" and sends SKIP_WAITING when Mark
      taps Refresh, so nothing reloads underneath him. */
 
-const CACHE = 'on-your-marks-v003';
+const CACHE = 'on-your-marks-v004';
 
 /* Every file the app needs to open with no signal. A check fails if a file in public/ is missing from here
    (other than this worker itself, the font licences, robots.txt, 404.html and _headers). */
@@ -20,7 +20,6 @@ const SHELL = [
   '/parts/account.js',
   '/parts/core.js',
   '/parts/passkey.js',
-  '/parts/sample.js',
   '/parts/today.js',
   '/manifest.json',
   '/icons/icon-192.png',

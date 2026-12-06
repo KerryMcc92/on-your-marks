@@ -39,7 +39,7 @@ Read `README.md` first: it says what everything is, how to run the checks and ho
 
 ## The code's layout
 
-- `public/` is the app (published as it is: no build step, no framework). `public/parts/core.js` and `public/parts/sample.js` import nothing; no part imports `app.js`. Screens are built with `el()` from the core, which uses `textContent` – never `innerHTML`.
+- `public/` is the app (published as it is: no build step, no framework). `public/parts/core.js` and `public/parts/passkey.js` import nothing; no part imports `app.js`. Screens are built with `el()` from the core, which uses `textContent` – never `innerHTML`.
 - A new file in `public/` goes in the offline list in `public/sw.js` (a check fails otherwise).
 - `worker/` is the Cloudflare Worker: the API at `/api/…` and, from build 006, the alert schedule.
 - The database (from build 002) lives in `db/`: numbered migrations, a read-only check file per migration, and checks run on a real Postgres in-process (PGlite).

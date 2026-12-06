@@ -329,3 +329,200 @@ test("the Worker's login can't make codes, revoke passkeys or read sign-in table
     assert.equal(r.code, '42501', sql + ' failed for another reason: ' + r.message);
   }
 });
+
+/* ---------- build 004: Today ---------- */
+
+/** Mark, signed in: a person and a session token straight in the database. */
+async function mark(db) {
+  await db.query('select private.new_setup_code()');
+  await db.query(
+    "insert into private.session (token_hash, person_id) select sha256(convert_to($1, 'UTF8')), id from app.person",
+    [TOKEN],
+  );
+  return (sql, params = []) => worker(db, sql, [TOKEN, ...params]);
+}
+
+/** A day goes by: everything dated is moved one day into the past. */
+async function aDayPasses(db, days = 1) {
+  await db.query('update app.progress set available_from = available_from - $1::int', [days]);
+  await db.query('update app.session_log set local_date = local_date - $1::int', [days]);
+}
+
+test('Today starts at Strength A, Round 1, with weight boxes on the kettlebell exercises (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const t = await as('select api.today($1) as v');
+  assert.equal(t.state, 'ready');
+  assert.equal(t.session.name, 'Strength A');
+  assert.equal(t.round, 1);
+  assert.equal(t.position, 1);
+  assert.deepEqual(
+    t.items.map((i) => [i.name, i.weighted]),
+    [
+      ['Goblet squat', true],
+      ['Kettlebell deadlift', true],
+      ['Reverse lunge', false],
+      ['Pogo hops', false],
+      ['Side plank', false],
+    ],
+  );
+  assert.equal(t.next.name, 'Engine');
+});
+
+test('ticking and unticking is kept; a weight is kept, and cleared (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await as('select api.tick($1, 2::smallint, true) as v');
+  let t = await as('select api.set_weight($1, 1::smallint, 16) as v');
+  assert.deepEqual(
+    t.items.map((i) => i.done),
+    [false, true, false, false, false],
+  );
+  assert.equal(Number(t.items[0].weightKg), 16);
+  t = await as('select api.tick($1, 2::smallint, false) as v');
+  assert.equal(t.items[1].done, false);
+  t = await as('select api.set_weight($1, 1::smallint, null) as v');
+  assert.equal(t.items[0].weightKg, null);
+});
+
+test('a weight must be sensible, and only on a kettlebell exercise (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  for (const kg of [0, -5, 301]) {
+    await assert.rejects(as('select api.set_weight($1, 1::smallint, $2) as v', [kg]), /out of range/);
+  }
+  await assert.rejects(as('select api.set_weight($1, 3::smallint, 10) as v'), /no such exercise/); // lunges
+  await assert.rejects(as('select api.tick($1, 9::smallint, true) as v'), /no such exercise/);
+});
+
+test('Finished, with how it felt: done for today; the next session appears tomorrow (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await as('select api.tick($1, 1::smallint, true) as v');
+  await assert.rejects(as('select api.finish($1, $2) as v', ['brilliant']), /easy, right or hard/);
+  let t = await as('select api.finish($1, $2) as v', ['right']);
+  assert.equal(t.state, 'done');
+  assert.deepEqual(t.last, { name: 'Strength A', outcome: 'done', feel: 'right' });
+  assert.equal(t.session.name, 'Engine', 'tomorrow');
+  // nothing more to tick today
+  await assert.rejects(as('select api.tick($1, 1::smallint, true) as v'), /nothing to do today/);
+  await aDayPasses(db);
+  t = await as('select api.today($1) as v');
+  assert.equal(t.state, 'ready');
+  assert.equal(t.session.name, 'Engine');
+  assert.ok(
+    t.items.every((i) => !i.done),
+    'yesterday’s ticks carried over',
+  );
+});
+
+test('finishing early is allowed (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const t = await as('select api.finish($1, $2) as v', ['hard']);
+  assert.equal(t.state, 'done');
+  assert.equal(t.last.feel, 'hard');
+});
+
+test('a missed day changes nothing: the same session waits, ticks kept (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await as('select api.tick($1, 1::smallint, true) as v');
+  await aDayPasses(db, 3);
+  const t = await as('select api.today($1) as v');
+  assert.equal(t.state, 'ready');
+  assert.equal(t.session.name, 'Strength A');
+  assert.equal(t.items[0].done, true);
+});
+
+test('Do it tomorrow keeps his place and his ticks; Do it today undoes it (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await as('select api.tick($1, 1::smallint, true) as v');
+  let t = await as('select api.move_to_tomorrow($1) as v');
+  assert.equal(t.state, 'moved');
+  await assert.rejects(as('select api.tick($1, 2::smallint, true) as v'), /nothing to do today/);
+  t = await as('select api.do_it_today($1) as v');
+  assert.equal(t.state, 'ready');
+  await as('select api.move_to_tomorrow($1) as v');
+  await aDayPasses(db);
+  t = await as('select api.today($1) as v');
+  assert.equal(t.state, 'ready');
+  assert.equal(t.session.name, 'Strength A');
+  assert.equal(t.items[0].done, true);
+});
+
+test('Skip moves on; the next session appears tomorrow; Do it today can’t undo a skip (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  let t = await as('select api.skip($1) as v');
+  assert.equal(t.state, 'done');
+  assert.equal(t.last.outcome, 'skipped');
+  t = await as('select api.do_it_today($1) as v');
+  assert.equal(t.state, 'done');
+  await aDayPasses(db);
+  t = await as('select api.today($1) as v');
+  assert.equal(t.session.name, 'Engine');
+});
+
+test('a rest day ticks itself off once its day has passed (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  // to position 6 (Rest): five sessions done, a day apart
+  for (let i = 0; i < 5; i++) {
+    await as('select api.finish($1, $2) as v', ['right']);
+    await aDayPasses(db);
+  }
+  let t = await as('select api.today($1) as v');
+  assert.equal(t.state, 'rest');
+  await assert.rejects(as('select api.skip($1) as v'), /nothing to do today/);
+  await aDayPasses(db, 4); // he doesn't open the app for a few days
+  t = await as('select api.today($1) as v');
+  assert.equal(t.state, 'ready');
+  assert.equal(t.session.name, 'Strength A');
+  assert.equal(t.round, 2, 'round 2 after a full cycle');
+  const rested = (await db.query("select count(*)::int as n from app.session_log where outcome = 'rested'")).rows[0].n;
+  assert.equal(rested, 1);
+});
+
+test('after round 4 comes round 1 again, one lap on (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await as('select api.today($1) as v');
+  await db.query('update app.progress set round = 4, position = 5');
+  await as('select api.finish($1, $2) as v', ['easy']);
+  await aDayPasses(db, 2); // the rest day passes
+  const t = await as('select api.today($1) as v');
+  assert.deepEqual([t.round, t.position, t.lap], [1, 1, 1]);
+});
+
+test('last time’s weight is offered when an exercise comes round again (build 004)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await as('select api.set_weight($1, 1::smallint, 16) as v'); // goblet squat, round 1
+  await as('select api.finish($1, $2) as v', ['easy']);
+  await aDayPasses(db);
+  await db.query('update app.progress set round = 4, position = 1'); // goblet squat again in round 4
+  const t = await as('select api.today($1) as v');
+  assert.equal(t.items[0].name, 'Goblet squat');
+  assert.equal(Number(t.items[0].lastWeightKg), 16);
+  assert.equal(t.items[0].weightKg, null);
+});
+
+test('Today needs a live session; the Worker’s login can’t touch the Today tables (build 004)', async () => {
+  const db = await buildDb();
+  await mark(db);
+  for (const bad of ['b'.repeat(43), 'nope']) {
+    await assert.rejects(worker(db, 'select api.today($1) as v', [bad]), /not signed in/);
+  }
+  for (const sql of [
+    'select * from app.progress',
+    'select * from app.session_log',
+    'update app.item_log set weight_kg = 1',
+    'select private.settle(gen_random_uuid())',
+  ]) {
+    const r = await asWorker(db, sql);
+    assert.equal(r.ok, false, 'allowed: ' + sql);
+    assert.equal(r.code, '42501', sql + ' failed for another reason: ' + r.message);
+  }
+});

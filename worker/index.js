@@ -27,6 +27,7 @@ import {
   tokenFrom,
   whoami,
 } from './auth.js';
+import { TODAY_ROUTES, todayRoute } from './today.js';
 
 const API_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -54,8 +55,10 @@ async function databaseHealth(env) {
   }
 }
 
-/* Build 003: signing in. Each route and its method; a POST changes something, so its Origin must be the app's. */
+/* Signing in (build 003) and Today (build 004). Each route and its method; a POST changes something, so its Origin
+   must be the app's. */
 const ROUTES = {
+  ...TODAY_ROUTES,
   '/api/me': 'GET',
   '/api/setup/start': 'POST',
   '/api/setup/finish': 'POST',
@@ -83,6 +86,10 @@ async function signedInRoute(request, env, path) {
     return json({ signedIn: false }, 200, { 'Set-Cookie': clearCookie(env) });
   }
   if (path === '/api/signin/start') return json(await signinStart(sql, env));
+  if (Object.hasOwn(TODAY_ROUTES, path)) {
+    const body = method === 'POST' ? await readJson(request) : {};
+    return json(await todayRoute(sql, env, request, path, body));
+  }
   const body = await readJson(request);
   if (path === '/api/setup/start') return json(await setupStart(sql, env, body));
   const done = path === '/api/setup/finish' ? await setupFinish(sql, env, body) : await signinFinish(sql, env, body);

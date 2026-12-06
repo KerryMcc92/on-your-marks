@@ -158,7 +158,18 @@ async function signedInCookie(base) {
   return { name: 'oym_session', value: token, url: base, httpOnly: true, sameSite: 'Strict' };
 }
 
-async function open(ctx, base, { width = 390, height = 844, serviceWorkers = 'block', signedIn = true } = {}) {
+/* Build 004: a fresh start – Mark back at Strength A, Round 1, nothing logged. */
+async function freshPlan() {
+  await owner('delete from app.session_log');
+  await owner('delete from app.progress');
+}
+
+async function open(
+  ctx,
+  base,
+  { width = 390, height = 844, serviceWorkers = 'block', signedIn = true, fresh = true } = {},
+) {
+  if (fresh) await freshPlan();
   const context = await ctx.browser.newContext({ viewport: { width, height }, serviceWorkers });
   if (signedIn) await context.addCookies([await signedInCookie(base)]);
   const page = await context.newPage();
@@ -168,7 +179,7 @@ async function open(ctx, base, { width = 390, height = 844, serviceWorkers = 'bl
     if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console: ' + m.text());
   });
   await page.goto(base + '/');
-  await page.waitForSelector(signedIn ? '#today-list li' : '#screen-signin:not([hidden])');
+  await page.waitForSelector(signedIn ? '#today-title:not(:empty)' : '#screen-signin:not([hidden])');
   return { context, page, problems };
 }
 
@@ -242,9 +253,9 @@ check(
 );
 
 check(
-  'Module rules: the core and the sample import nothing; no part imports app.js (build 001)',
+  'Module rules: the core and the passkey part import nothing; no part imports app.js (build 001, 004)',
   () => {
-    for (const f of ['core.js', 'sample.js']) {
+    for (const f of ['core.js', 'passkey.js']) {
       assert(!/^\s*import\s/m.test(read('public/parts/' + f)), f + ' imports something');
     }
     for (const f of fs.readdirSync(path.join(PUBLIC, 'parts'))) {
@@ -302,43 +313,156 @@ check('Worker health: says it is up, with the right build (build 001)', async (c
   assert(unknown.status === 404, 'an unknown API address answered ' + unknown.status);
 });
 
-check('Today: shows Strength A, Round 1, with five exercises to tick (build 001)', async (ctx) => {
+check('Today: shows Strength A, Round 1, from the real plan (build 001, 004)', async (ctx) => {
   const { context, page } = await open(ctx, ctx.base);
   const kicker = await page.textContent('#today-kicker');
   const title = await page.textContent('#today-title');
-  const count = await page.locator('#today-list .exercise-tick').count();
+  const names = await page.locator('#today-list .exercise-name').allTextContents();
+  const details = await page.locator('#today-list .exercise-detail').allTextContents();
   const badge = await page.textContent('#today-badge');
   const progress = await page.textContent('#today-progress-text');
+  const boxes = await page.locator('#today-list .weight-input').count();
+  const next = await page.textContent('#today-next');
   await context.close();
   assert(kicker === 'Strength A · Round 1', 'kicker: ' + kicker);
   assert(title === 'Legs, hips & bone', 'title: ' + title);
-  assert(count === 5, count + ' exercises');
+  assert(
+    names.join('|') === 'Goblet squat|Kettlebell deadlift|Reverse lunge|Pogo hops|Side plank',
+    'exercises: ' + names,
+  );
+  assert(details[0] === '3 × 10' && details[3] === '3 × 10 · soft, quiet landings', 'details: ' + details);
+  assert(details[4] === '2 × 30 s each side', 'side plank: ' + details[4]);
   assert(badge === '1', 'badge: ' + badge);
   assert(progress.startsWith('0 of 5 done'), 'progress: ' + progress);
+  assert(boxes === 2, boxes + ' weight boxes (goblet squat and deadlift should have one)');
+  assert(next === 'Up next: Engine – BikeErg intervals', 'next: ' + next);
 });
 
-check('Today: ticking an exercise moves the progress bar, and unticking moves it back (build 001)', async (ctx) => {
+/* Waits until the progress line says `text` (each tap redraws the screen from the Worker's answer). */
+const progressIs = (page, text) =>
+  page.waitForFunction((t) => document.getElementById('today-progress-text').textContent.startsWith(t), text);
+
+check(
+  'Today: ticking moves the progress bar, unticking moves it back, and ticks are saved (build 001, 004)',
+  async (ctx) => {
+    const { context, page } = await open(ctx, ctx.base);
+    const tick = (n) => page.locator('#today-list .exercise-tick').nth(n);
+    await tick(0).click();
+    await progressIs(page, '1 of 5 done');
+    assert((await tick(0).getAttribute('aria-pressed')) === 'true', 'first exercise not marked done');
+    assert((await page.getAttribute('#today-progress', 'aria-valuenow')) === '1', 'progress bar value not 1');
+    await tick(0).click();
+    await progressIs(page, '0 of 5 done');
+    await tick(2).click();
+    await progressIs(page, '1 of 5 done');
+    await page.reload();
+    await page.waitForSelector('#today-list li');
+    const pressed = await tick(2).getAttribute('aria-pressed');
+    await context.close();
+    assert(pressed === 'true', 'the tick was not saved');
+  },
+);
+
+check('Today: all ticked → How did it feel? → done for today, Engine tomorrow (build 004)', async (ctx) => {
   const { context, page } = await open(ctx, ctx.base);
-  const first = page.locator('#today-list .exercise-tick').first();
-  await first.click();
-  assert((await first.getAttribute('aria-pressed')) === 'true', 'first exercise not marked done');
-  assert((await page.textContent('#today-progress-text')).startsWith('1 of 5 done'), 'progress did not move');
-  assert((await page.getAttribute('#today-progress', 'aria-valuenow')) === '1', 'progress bar value not 1');
-  await first.click();
-  assert((await first.getAttribute('aria-pressed')) === 'false', 'first exercise still marked done');
-  assert((await page.textContent('#today-progress-text')).startsWith('0 of 5 done'), 'progress did not go back');
-  for (const b of await page.locator('#today-list .exercise-tick').all()) await b.click();
-  const done = await page.textContent('#today-progress-text');
+  assert(!(await page.isVisible('#feel-card')), 'the feel question showed too early');
+  for (let n = 0; n < 5; n++) {
+    await page.locator('#today-list .exercise-tick').nth(n).click();
+    await progressIs(page, n === 4 ? 'All 5 done' : `${n + 1} of 5 done`);
+  }
+  assert(await page.isVisible('#feel-card'), 'How did it feel? did not appear');
+  await page.click('#feel-card [data-feel="right"]');
+  await page.waitForFunction(() => document.getElementById('today-kicker').textContent === 'Done for today');
+  const title = await page.textContent('#today-title');
+  const message = await page.textContent('#today-message');
+  const next = await page.textContent('#today-next');
+  const listShowing = await page.isVisible('#today-list');
   await context.close();
-  assert(done === 'All 5 done – well run', 'all done text: ' + done);
+  assert(title === 'Strength A done', 'title: ' + title);
+  assert(/about right/.test(message), 'message: ' + message);
+  assert(next === 'Tomorrow: Engine – BikeErg intervals', 'next: ' + next);
+  assert(!listShowing, 'exercises still showing');
 });
 
-check('Today: Do it tomorrow and Skip say they are not working yet (build 001)', async (ctx) => {
+check('Today: Finished early asks how it felt too (build 004)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base);
+  await page.click('#btn-finish');
+  assert(await page.isVisible('#feel-card'), 'no feel question');
+  await page.click('#feel-card [data-feel="hard"]');
+  await page.waitForFunction(() => document.getElementById('today-kicker').textContent === 'Done for today');
+  const message = await page.textContent('#today-message');
+  await context.close();
+  assert(/felt hard/.test(message), 'message: ' + message);
+});
+
+check('Today: the weight box saves, and offers last time’s weight next time (build 004)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base);
+  await page.fill('#weight-1', '16');
+  await page.locator('#weight-1').blur();
+  await page.waitForFunction(() => document.querySelector('label[for="weight-1"]')?.textContent === 'kg used');
+  await page.click('#btn-finish');
+  await page.click('#feel-card [data-feel="easy"]');
+  await page.waitForFunction(() => document.getElementById('today-kicker').textContent === 'Done for today');
+  // a few days on, goblet squats come round again in round 4
+  await owner('update app.progress set round = 4, position = 1, available_from = available_from - 1');
+  await page.reload();
+  await page.waitForSelector('#weight-1');
+  const value = await page.inputValue('#weight-1');
+  const label = await page.textContent('label[for="weight-1"]');
+  await context.close();
+  assert(value === '16', 'weight offered: ' + value);
+  assert(label === 'kg last time', 'label: ' + label);
+});
+
+check('Today: Do it tomorrow, then Do it today after all (build 004)', async (ctx) => {
   const { context, page } = await open(ctx, ctx.base);
   await page.click('#btn-tomorrow');
-  const status = await page.textContent('#today-status');
+  await page.waitForFunction(() => document.getElementById('today-kicker').textContent === 'Moved to tomorrow');
+  assert(await page.isVisible('#btn-do-today'), 'no way back');
+  await page.click('#btn-do-today');
+  await page.waitForSelector('#today-list li');
+  const kicker = await page.textContent('#today-kicker');
   await context.close();
-  assert(/later build/.test(status), 'no message: ' + status);
+  assert(kicker === 'Strength A · Round 1', 'kicker: ' + kicker);
+});
+
+check('Today: Skip moves on – but not after ticking, which asks for Finished (build 004)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base);
+  await page.locator('#today-list .exercise-tick').first().click();
+  await progressIs(page, '1 of 5 done');
+  await page.click('#btn-skip');
+  const said = await page.textContent('#today-status');
+  assert(/Finished/.test(said), 'said: ' + said);
+  await page.locator('#today-list .exercise-tick').first().click();
+  await progressIs(page, '0 of 5 done');
+  await page.click('#btn-skip');
+  await page.waitForFunction(() => document.getElementById('today-kicker').textContent === 'Done for today');
+  const title = await page.textContent('#today-title');
+  await context.close();
+  assert(title === 'Strength A skipped', 'title: ' + title);
+});
+
+check('Today: a rest day says so, with nothing to tick (build 004)', async (ctx) => {
+  await freshPlan();
+  const { context, page } = await open(ctx, ctx.base);
+  await owner('update app.progress set position = 6');
+  await page.reload();
+  await page.waitForFunction(() => document.getElementById('today-title').textContent === 'Rest day');
+  const message = await page.textContent('#today-message');
+  const finish = await page.isVisible('#btn-finish');
+  const next = await page.textContent('#today-next');
+  await context.close();
+  assert(/gentle walk/.test(message), 'message: ' + message);
+  assert(!finish, 'Finished shows on a rest day');
+  assert(next === 'Tomorrow: Strength A – Legs, hips & bone', 'next: ' + next);
+});
+
+check('Today: signed out elsewhere → back to the sign-in screen, not an error (build 004)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base);
+  await owner('delete from private.session');
+  await page.locator('#today-list .exercise-tick').first().click();
+  await page.waitForSelector('#screen-signin:not([hidden])');
+  await context.close();
 });
 
 check('Tabs: Plan and Alerts open, and Today comes back (build 001)', async (ctx) => {

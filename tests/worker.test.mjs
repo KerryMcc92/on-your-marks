@@ -194,3 +194,63 @@ test('a wrong setup code is a 401 with a code the app can put in plain words (bu
   assert.equal(answer.status, 401);
   assert.deepEqual(await answer.json(), { error: 'code-not-recognised' });
 });
+
+/* ---------- build 004: Today ---------- */
+
+const signedIn = { Origin: APP, Cookie: '__Host-oym_session=' + 't'.repeat(43) };
+
+test('Today needs Mark’s session, and never asks the database without one (build 004)', async () => {
+  const seen = fakeDatabase([{ v: { state: 'ready' } }]);
+  const answer = await worker.fetch(new Request(APP + '/api/today'), signinEnv);
+  assert.equal(answer.status, 401);
+  assert.equal(seen.queries.length, 0);
+});
+
+test('Today passes the session and the tap to the database, exactly (build 004)', async () => {
+  const seen = fakeDatabase([{ v: { state: 'ready' } }]);
+  const post = (path, body) =>
+    worker.fetch(new Request(APP + path, { method: 'POST', headers: signedIn, body: JSON.stringify(body) }), signinEnv);
+  await post('/api/today/tick', { sort: 2, done: true });
+  await post('/api/today/weight', { sort: 1, weightKg: 16 });
+  await post('/api/today/weight', { sort: 1, weightKg: null });
+  await post('/api/today/finish', { feel: 'right' });
+  await post('/api/today/tomorrow', {});
+  assert.deepEqual(
+    seen.queries.map((q) => [q.text, q.params]),
+    [
+      ['select api.tick($1, $2::smallint, $3) as v', ['t'.repeat(43), 2, true]],
+      ['select api.set_weight($1, $2::smallint, $3::numeric) as v', ['t'.repeat(43), 1, 16]],
+      ['select api.set_weight($1, $2::smallint, $3::numeric) as v', ['t'.repeat(43), 1, null]],
+      ['select api.finish($1, $2) as v', ['t'.repeat(43), 'right']],
+      ['select api.move_to_tomorrow($1) as v', ['t'.repeat(43)]],
+    ],
+  );
+});
+
+test('Today refuses odd taps before reaching the database (build 004)', async () => {
+  const seen = fakeDatabase([{ v: {} }]);
+  for (const [path, body] of [
+    ['/api/today/tick', { sort: '2', done: true }],
+    ['/api/today/tick', { sort: 2, done: 'yes' }],
+    ['/api/today/tick', { sort: 99, done: true }],
+    ['/api/today/weight', { sort: 1, weightKg: '16' }],
+    ['/api/today/finish', { feel: 'brilliant' }],
+  ]) {
+    const answer = await worker.fetch(
+      new Request(APP + path, { method: 'POST', headers: signedIn, body: JSON.stringify(body) }),
+      signinEnv,
+    );
+    assert.equal(answer.status, 400, path + ' ' + JSON.stringify(body));
+  }
+  assert.equal(seen.queries.length, 0);
+});
+
+test('“Not now” from the database (e.g. ticking on a rest day) is a 409, without details (build 004)', async () => {
+  fakeDatabase(Object.assign(new Error('nothing to do today'), { code: '55000' }));
+  const answer = await worker.fetch(
+    new Request(APP + '/api/today/skip', { method: 'POST', headers: signedIn, body: '{}' }),
+    signinEnv,
+  );
+  assert.equal(answer.status, 409);
+  assert.deepEqual(await answer.json(), { error: 'not-now' });
+});

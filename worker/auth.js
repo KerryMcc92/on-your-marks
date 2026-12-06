@@ -86,13 +86,16 @@ export function clearCookie(env) {
   return `${c.name}=; Path=/; Max-Age=0; HttpOnly${c.flags}; SameSite=Strict`;
 }
 
-/** Runs one api function and returns its single value. A database refusal (42501) becomes a Refusal. */
-async function call(sql, text, params, refusal = 'refused') {
+/** Runs one api function and returns its single value. The database's refusals become Refusals: 42501 (not
+    allowed), 55000 (not now – e.g. ticking on a rest day), 22023 (a value the database won't take). */
+export async function call(sql, text, params, refusal = 'refused') {
   let rows;
   try {
     rows = await sql.query(text, params);
   } catch (e) {
     if (e && e.code === '42501') throw new Refusal(401, refusal);
+    if (e && e.code === '55000') throw new Refusal(409, 'not-now');
+    if (e && e.code === '22023') throw new Refusal(400, 'bad-request');
     throw e;
   }
   return rows && rows[0] ? rows[0].v : null;

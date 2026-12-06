@@ -21,6 +21,16 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 004 – Today, for real (6 Dec 2026)
+
+- Kerry: "A A A" – the **next session appears the next morning** (rejected: straight away – could tempt two in a day); a session is done when Mark taps **Finished and says how it felt** (easy / about right / hard), which opens by itself once everything is ticked, and he may finish early (rejected: done automatically with no feel question – loses the "go heavier" suggestions later); **a weight box on each kettlebell exercise**, filled in with last time's weight (rejected: asking for a weight on every tick – fiddly mid-workout).
+- Migration 004: `weighted` on the starting plan's 19 kettlebell exercises; `app.progress` (round, position, lap, available from), `app.session_log` (each attempt: done / skipped / rested, how it felt), `app.item_log` (ticks, weight used, the exercise's name for history). Seven `api` functions: today, tick, set_weight, finish, skip, move_to_tomorrow, do_it_today – each checks the session, and returns the whole Today screen.
+- Rules held by the database: nothing can be ticked on a rest day or after finishing; weights 0–300 kg on kettlebell exercises only; one attempt open at a time; the next session from tomorrow; a missed day changes nothing (same session, ticks kept); rest days tick themselves off once their day has passed (even several days later); after round 4, round 1 again one lap on. Dates are UK dates (summer time included).
+- The app: the real Today screen – the session, warm-up, exercises with details ("3 × 10 · soft, quiet landings"), weight boxes ("kg used" / "kg last time"), Finished → How did it feel?, Do it tomorrow → Do it today after all, Skip; rest, done and moved days each with their own words; Tomorrow / Up next. Offline, the last saved workout shows, and says so. If the session has ended elsewhere, back to the sign-in screen. The sample workout (`parts/sample.js`) is gone.
+- Added while building (not asked, small): Skip after ticking something asks for Finished instead, so the ticks count; ticking a kettlebell exercise without touching its box records last time's weight as the weight used; the feel question scrolls into view when it opens.
+- Checks: 12 new database checks (start, ticks, weights, finishing, early finish, a missed day, Do it tomorrow and back, skip, rest days, laps, last time's weight, the Worker's login refused); 4 new Worker checks; 8 new and rewritten app checks against the real plan. Run on staging by Claude; every check-file line ok; fingerprint 248 rows, matching.
+- Status: built and pushed; staging deploys from `main`.
+
 ### Build 003 – signing in with Face ID (6 Dec 2026)
 
 - Kerry: "Go with your recommendations" – a session lasts until it goes **90 days unused** (rejected: Face ID every 30 days – friction for little gain on his own phone); setup codes are made by Kerry with **one line in Neon's SQL Editor** (rejected: an admin screen in the app – much more to build and secure for something done once or twice a year).

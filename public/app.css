@@ -178,12 +178,6 @@ a:focus-visible {
   flex-direction: column;
   gap: 10px;
 }
-.today-tools {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  min-height: 32px;
-}
 .muted {
   margin: 0;
   font-size: 14px;
@@ -287,9 +281,91 @@ a:focus-visible {
   font-weight: 600;
 }
 
-.preview[hidden],
-.tabs[hidden] {
-  display: none;
+.tabs[hidden],
+[hidden] {
+  display: none !important;
+}
+
+/* Today (build 004). */
+.exercise {
+  display: flex;
+  align-items: center;
+}
+.exercise .exercise-tick {
+  flex: 1;
+  min-width: 0;
+}
+.exercise-tick[disabled] {
+  cursor: default;
+}
+.weight {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  padding: 8px 12px 8px 0;
+}
+.weight label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.weight-input {
+  width: 64px;
+  height: 44px;
+  border: 1.5px solid #8a8276;
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 17px;
+  font-weight: 600;
+  text-align: center;
+}
+.weight-input:focus-visible {
+  outline: 3px solid #1f4e8c;
+  outline-offset: 2px;
+}
+.today-message {
+  margin: 8px 0 0;
+  padding: 18px 16px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  font-size: 17px;
+  line-height: 1.4;
+}
+.feel-card {
+  padding: 16px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 2px solid var(--track);
+}
+.feel-title {
+  margin: 0 0 12px;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 26px;
+}
+.feel-buttons {
+  display: flex;
+  gap: 8px;
+}
+.btn-feel {
+  flex: 1;
+  min-height: 52px;
+  border: 1.5px solid var(--ink);
+  border-radius: 12px;
+  background: transparent;
+  color: var(--ink);
+  font-size: 15px;
+  font-weight: 600;
+}
+.btn-feel:active {
+  background: var(--track);
+  border-color: var(--track);
+  color: #ffffff;
 }
 
 /* Sign-in (build 003). */

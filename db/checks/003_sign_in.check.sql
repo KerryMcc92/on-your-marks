@@ -4,11 +4,11 @@ select 'the sign-in tables have row level security' as check_name,
     'private.setup_attempt'::regclass, 'private.challenge'::regclass, 'private.passkey'::regclass, 'private.session'::regclass))
   then 'ok' else 'PROBLEM' end as result
 union all
-select 'oym_worker can run exactly the nine api functions',
+select 'oym_worker could run the nine sign-in api functions (at 003)',
   case when (
     select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'api' and has_function_privilege('oym_worker', p.oid, 'execute')
-  ) = 9 then 'ok' else 'PROBLEM' end
+  ) >= 9 then 'ok' else 'PROBLEM' end
 union all
 select 'oym_worker can run no private function',
   case when not exists (

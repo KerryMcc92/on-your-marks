@@ -1,8 +1,14 @@
 {
-  "savedAt": "2026-12-06T12:01:00.639Z",
-  "n": 161,
-  "hash": "0b2717dc03f16a0f940411104e169e6d",
+  "savedAt": "2026-12-06T15:24:21.158Z",
+  "n": 248,
+  "hash": "e7d0ddb76239e96f930b3668d3ff1f49",
   "rows": [
+    ["column", "app.item_log.done", "boolean notnull=true default=false"],
+    ["column", "app.item_log.name", "text notnull=true"],
+    ["column", "app.item_log.session_log_id", "uuid notnull=true"],
+    ["column", "app.item_log.sort", "smallint notnull=true"],
+    ["column", "app.item_log.updated_at", "timestamp with time zone notnull=true default=now()"],
+    ["column", "app.item_log.weight_kg", "numeric(5,2) notnull=false"],
     ["column", "app.item_template.duration", "text notnull=false"],
     ["column", "app.item_template.name", "text notnull=true"],
     ["column", "app.item_template.note", "text notnull=false"],
@@ -11,10 +17,27 @@
     ["column", "app.item_template.session_position", "smallint notnull=true"],
     ["column", "app.item_template.sets", "smallint notnull=false"],
     ["column", "app.item_template.sort", "smallint notnull=true"],
+    ["column", "app.item_template.weighted", "boolean notnull=true default=false"],
     ["column", "app.person.created_at", "timestamp with time zone notnull=true default=now()"],
     ["column", "app.person.display_name", "text notnull=true"],
     ["column", "app.person.id", "uuid notnull=true default=gen_random_uuid()"],
     ["column", "app.person.time_zone", "text notnull=true default='Europe/London'::text"],
+    ["column", "app.progress.available_from", "date notnull=true"],
+    ["column", "app.progress.lap", "smallint notnull=true default=0"],
+    ["column", "app.progress.person_id", "uuid notnull=true"],
+    ["column", "app.progress.position", "smallint notnull=true default=1"],
+    ["column", "app.progress.round", "smallint notnull=true default=1"],
+    ["column", "app.progress.updated_at", "timestamp with time zone notnull=true default=now()"],
+    ["column", "app.session_log.feel", "text notnull=false"],
+    ["column", "app.session_log.finished_at", "timestamp with time zone notnull=false"],
+    ["column", "app.session_log.id", "uuid notnull=true default=gen_random_uuid()"],
+    ["column", "app.session_log.lap", "smallint notnull=true"],
+    ["column", "app.session_log.local_date", "date notnull=true"],
+    ["column", "app.session_log.outcome", "text notnull=false"],
+    ["column", "app.session_log.person_id", "uuid notnull=true"],
+    ["column", "app.session_log.position", "smallint notnull=true"],
+    ["column", "app.session_log.round", "smallint notnull=true"],
+    ["column", "app.session_log.started_at", "timestamp with time zone notnull=true default=now()"],
     ["column", "app.session_template.code", "text notnull=true"],
     ["column", "app.session_template.effort", "text notnull=false"],
     ["column", "app.session_template.kind", "text notnull=true"],
@@ -59,6 +82,19 @@
     ["column", "private.setup_code.id", "uuid notnull=true default=gen_random_uuid()"],
     ["column", "private.setup_code.person_id", "uuid notnull=true"],
     ["column", "private.setup_code.used_at", "timestamp with time zone notnull=false"],
+    ["constraint", "app.item_log.item_log_name_check", "CHECK (((length(name) >= 1) AND (length(name) <= 60)))"],
+    ["constraint", "app.item_log.item_log_pkey", "PRIMARY KEY (session_log_id, sort)"],
+    [
+      "constraint",
+      "app.item_log.item_log_session_log_id_fkey",
+      "FOREIGN KEY (session_log_id) REFERENCES app.session_log(id) ON DELETE CASCADE"
+    ],
+    ["constraint", "app.item_log.item_log_sort_check", "CHECK (((sort >= 1) AND (sort <= 20)))"],
+    [
+      "constraint",
+      "app.item_log.item_log_weight_kg_check",
+      "CHECK (((weight_kg > (0)::numeric) AND (weight_kg <= (300)::numeric)))"
+    ],
     ["constraint", "app.item_template.item_template_check", "CHECK (((reps IS NULL) OR (sets IS NOT NULL)))"],
     [
       "constraint",
@@ -100,6 +136,44 @@
       "app.person.person_time_zone_check",
       "CHECK (((length(time_zone) >= 1) AND (length(time_zone) <= 60)))"
     ],
+    ["constraint", "app.progress.progress_lap_check", "CHECK (((lap >= 0) AND (lap <= 1000)))"],
+    [
+      "constraint",
+      "app.progress.progress_person_id_fkey",
+      "FOREIGN KEY (person_id) REFERENCES app.person(id) ON DELETE CASCADE"
+    ],
+    ["constraint", "app.progress.progress_pkey", "PRIMARY KEY (person_id)"],
+    [
+      "constraint",
+      "app.progress.progress_position_fkey",
+      "FOREIGN KEY (\"position\") REFERENCES app.session_template(\"position\")"
+    ],
+    ["constraint", "app.progress.progress_round_check", "CHECK (((round >= 1) AND (round <= 4)))"],
+    ["constraint", "app.session_log.session_log_check", "CHECK (((finished_at IS NULL) = (outcome IS NULL)))"],
+    ["constraint", "app.session_log.session_log_check1", "CHECK (((feel IS NULL) OR (outcome = 'done'::text)))"],
+    [
+      "constraint",
+      "app.session_log.session_log_feel_check",
+      "CHECK ((feel = ANY (ARRAY['easy'::text, 'right'::text, 'hard'::text])))"
+    ],
+    ["constraint", "app.session_log.session_log_lap_check", "CHECK ((lap >= 0))"],
+    [
+      "constraint",
+      "app.session_log.session_log_outcome_check",
+      "CHECK ((outcome = ANY (ARRAY['done'::text, 'skipped'::text, 'rested'::text])))"
+    ],
+    [
+      "constraint",
+      "app.session_log.session_log_person_id_fkey",
+      "FOREIGN KEY (person_id) REFERENCES app.person(id) ON DELETE CASCADE"
+    ],
+    ["constraint", "app.session_log.session_log_pkey", "PRIMARY KEY (id)"],
+    [
+      "constraint",
+      "app.session_log.session_log_position_fkey",
+      "FOREIGN KEY (\"position\") REFERENCES app.session_template(\"position\")"
+    ],
+    ["constraint", "app.session_log.session_log_round_check", "CHECK (((round >= 1) AND (round <= 4)))"],
     [
       "constraint",
       "app.session_template.session_template_check",
@@ -201,6 +275,21 @@
     ],
     [
       "function",
+      "api.do_it_today(token text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=8e061855053212222c7d8991e3a272a3"
+    ],
+    [
+      "function",
+      "api.finish(token text, how text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=3030f174127f8ee3c4f0ff9b983a3ecd"
+    ],
+    [
+      "function",
+      "api.move_to_tomorrow(token text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=d5df7fea5a92573ac7b3cad2b2acd6d0"
+    ],
+    [
+      "function",
       "api.passkey_for_signin(credential_id text)",
       "returns jsonb definer=true volatile=s config=search_path=\"\" code=a0b04f1f0698b390f7b73a16c490c474"
     ],
@@ -208,6 +297,11 @@
       "function",
       "api.ping()",
       "returns jsonb definer=true volatile=s config=search_path=\"\" code=c3df4ecf5c9d02b74324cc129b6bf4c0"
+    ],
+    [
+      "function",
+      "api.set_weight(token text, item_sort smallint, kg numeric)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=2314803b929835bad6f2d2bc89407b16"
     ],
     [
       "function",
@@ -236,8 +330,28 @@
     ],
     [
       "function",
+      "api.skip(token text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=0a88cf8489a90d9e992e98920f535047"
+    ],
+    [
+      "function",
+      "api.tick(token text, item_sort smallint, is_done boolean)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=bde64e1fb74fd051482f0f540d237d8a"
+    ],
+    [
+      "function",
+      "api.today(token text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=406bce08e2748275e9a97ec5c1d9b1c3"
+    ],
+    [
+      "function",
       "api.whoami(token text)",
       "returns jsonb definer=true volatile=v config=search_path=\"\" code=bf5d8121d70bbf654be3f36166a79e6c"
+    ],
+    [
+      "function",
+      "private.advance(who uuid, from_day date)",
+      "returns void definer=false volatile=v config=search_path=\"\" code=0cfd841f8aabe1855819108f233b8ceb"
     ],
     [
       "function",
@@ -246,13 +360,33 @@
     ],
     [
       "function",
+      "private.local_today(who uuid)",
+      "returns date definer=false volatile=s config=search_path=\"\" code=eb8182378fb97c3244d3f6637d9f77fd"
+    ],
+    [
+      "function",
       "private.new_setup_code(display_name text)",
       "returns text definer=false volatile=v config=search_path=\"\" code=28bab27909ad746bbe6eb5534384e3a9"
     ],
     [
       "function",
+      "private.open_attempt(who uuid)",
+      "returns uuid definer=false volatile=v config=search_path=\"\" code=860d43df41b4b5699254a84b53bb68be"
+    ],
+    [
+      "function",
+      "private.person_for(token text)",
+      "returns uuid definer=false volatile=s config=search_path=\"\" code=30707f7a39b574bee31e021bf81d6730"
+    ],
+    [
+      "function",
       "private.revoke_passkeys()",
       "returns integer definer=false volatile=v config=search_path=\"\" code=6801dcd674f2b5713099e4f125f4dfb8"
+    ],
+    [
+      "function",
+      "private.settle(who uuid)",
+      "returns app.progress definer=false volatile=v config=search_path=\"\" code=934c6b52eb9607524573f0d3db5aeb62"
     ],
     [
       "function",
@@ -264,12 +398,25 @@
       "private.tidy()",
       "returns void definer=false volatile=v config=search_path=\"\" code=acd000a21405b253b53d86d67f4b3163"
     ],
+    [
+      "function",
+      "private.today_for(who uuid)",
+      "returns jsonb definer=false volatile=v config=search_path=\"\" code=ddce15e3f32e79fbd35e327b3522d9c0"
+    ],
     ["grant", "function api.challenge_take(challenge_id uuid, wanted_kind text) to owner", "EXECUTE"],
     ["grant", "function api.challenge_take(challenge_id uuid, wanted_kind text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.do_it_today(token text) to owner", "EXECUTE"],
+    ["grant", "function api.do_it_today(token text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.finish(token text, how text) to owner", "EXECUTE"],
+    ["grant", "function api.finish(token text, how text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.move_to_tomorrow(token text) to owner", "EXECUTE"],
+    ["grant", "function api.move_to_tomorrow(token text) to oym_worker", "EXECUTE"],
     ["grant", "function api.passkey_for_signin(credential_id text) to owner", "EXECUTE"],
     ["grant", "function api.passkey_for_signin(credential_id text) to oym_worker", "EXECUTE"],
     ["grant", "function api.ping() to owner", "EXECUTE"],
     ["grant", "function api.ping() to oym_worker", "EXECUTE"],
+    ["grant", "function api.set_weight(token text, item_sort smallint, kg numeric) to owner", "EXECUTE"],
+    ["grant", "function api.set_weight(token text, item_sort smallint, kg numeric) to oym_worker", "EXECUTE"],
     ["grant", "function api.setup_finish(setup_code_id uuid, credential_id text, public to owner", "EXECUTE"],
     ["grant", "function api.setup_finish(setup_code_id uuid, credential_id text, public to oym_worker", "EXECUTE"],
     ["grant", "function api.setup_start(code text, challenge text) to owner", "EXECUTE"],
@@ -280,19 +427,34 @@
     ["grant", "function api.signin_start(challenge text) to oym_worker", "EXECUTE"],
     ["grant", "function api.signout(token text) to owner", "EXECUTE"],
     ["grant", "function api.signout(token text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.skip(token text) to owner", "EXECUTE"],
+    ["grant", "function api.skip(token text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.tick(token text, item_sort smallint, is_done boolean) to owner", "EXECUTE"],
+    ["grant", "function api.tick(token text, item_sort smallint, is_done boolean) to oym_worker", "EXECUTE"],
+    ["grant", "function api.today(token text) to owner", "EXECUTE"],
+    ["grant", "function api.today(token text) to oym_worker", "EXECUTE"],
     ["grant", "function api.whoami(token text) to owner", "EXECUTE"],
     ["grant", "function api.whoami(token text) to oym_worker", "EXECUTE"],
+    ["grant", "function private.advance(who uuid, from_day date) to owner", "EXECUTE"],
     ["grant", "function private.check_token(token text) to owner", "EXECUTE"],
+    ["grant", "function private.local_today(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.new_setup_code(display_name text) to owner", "EXECUTE"],
+    ["grant", "function private.open_attempt(who uuid) to owner", "EXECUTE"],
+    ["grant", "function private.person_for(token text) to owner", "EXECUTE"],
     ["grant", "function private.revoke_passkeys() to owner", "EXECUTE"],
+    ["grant", "function private.settle(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.sha256_text(value text) to owner", "EXECUTE"],
     ["grant", "function private.tidy() to owner", "EXECUTE"],
+    ["grant", "function private.today_for(who uuid) to owner", "EXECUTE"],
     ["grant", "schema api to owner", "CREATE,USAGE"],
     ["grant", "schema api to oym_worker", "USAGE"],
     ["grant", "schema app to owner", "CREATE,USAGE"],
     ["grant", "schema private to owner", "CREATE,USAGE"],
+    ["grant", "table app.item_log to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table app.item_template to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table app.person to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    ["grant", "table app.progress to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    ["grant", "table app.session_log to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     [
       "grant",
       "table app.session_template to owner",
@@ -308,12 +470,30 @@
       "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"
     ],
     ["grant", "table private.setup_code to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    ["index", "app.item_log_name", "CREATE INDEX item_log_name ON app.item_log USING btree (name)"],
+    [
+      "index",
+      "app.item_log_pkey",
+      "CREATE UNIQUE INDEX item_log_pkey ON app.item_log USING btree (session_log_id, sort)"
+    ],
     [
       "index",
       "app.item_template_pkey",
       "CREATE UNIQUE INDEX item_template_pkey ON app.item_template USING btree (session_position, round, sort)"
     ],
     ["index", "app.person_pkey", "CREATE UNIQUE INDEX person_pkey ON app.person USING btree (id)"],
+    ["index", "app.progress_pkey", "CREATE UNIQUE INDEX progress_pkey ON app.progress USING btree (person_id)"],
+    [
+      "index",
+      "app.session_log_one_open",
+      "CREATE UNIQUE INDEX session_log_one_open ON app.session_log USING btree (person_id) WHERE (finished_at IS NULL)"
+    ],
+    [
+      "index",
+      "app.session_log_person_date",
+      "CREATE INDEX session_log_person_date ON app.session_log USING btree (person_id, local_date)"
+    ],
+    ["index", "app.session_log_pkey", "CREATE UNIQUE INDEX session_log_pkey ON app.session_log USING btree (id)"],
     [
       "index",
       "app.session_template_code_key",
@@ -343,8 +523,11 @@
       "CREATE UNIQUE INDEX setup_code_code_hash_key ON private.setup_code USING btree (code_hash)"
     ],
     ["index", "private.setup_code_pkey", "CREATE UNIQUE INDEX setup_code_pkey ON private.setup_code USING btree (id)"],
+    ["table", "app.item_log", "kind=r rls=true force=false"],
     ["table", "app.item_template", "kind=r rls=true force=false"],
     ["table", "app.person", "kind=r rls=true force=false"],
+    ["table", "app.progress", "kind=r rls=true force=false"],
+    ["table", "app.session_log", "kind=r rls=true force=false"],
     ["table", "app.session_template", "kind=r rls=true force=false"],
     ["table", "private.challenge", "kind=r rls=true force=false"],
     ["table", "private.migrations", "kind=r rls=true force=false"],

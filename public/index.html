@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="oym-build" content="003" />
+    <meta name="oym-build" content="004" />
     <meta name="theme-color" content="#B83A25" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -48,8 +48,6 @@
         </div>
       </section>
 
-      <p class="preview" id="preview-note" hidden>Preview – sample workout, nothing is saved yet</p>
-
       <section class="screen" id="screen-today" aria-labelledby="today-title" hidden>
         <header class="track-head">
           <div class="brand-row">
@@ -78,11 +76,20 @@
         </header>
 
         <div class="today-body">
-          <div class="today-tools">
-            <p class="muted" id="today-warmup"></p>
-          </div>
+          <p class="muted" id="today-warmup" hidden></p>
           <ul class="exercise-list" id="today-list"></ul>
-          <div class="pair">
+          <p class="today-message" id="today-message" hidden></p>
+          <button type="button" class="btn-primary" id="btn-do-today" hidden>Do it today after all</button>
+          <button type="button" class="btn-primary" id="btn-finish" hidden>Finished</button>
+          <div class="feel-card" id="feel-card" role="group" aria-labelledby="feel-title" hidden>
+            <p class="feel-title" id="feel-title">How did it feel?</p>
+            <div class="feel-buttons">
+              <button type="button" class="btn-feel" data-feel="easy">Easy</button>
+              <button type="button" class="btn-feel" data-feel="right">About right</button>
+              <button type="button" class="btn-feel" data-feel="hard">Hard</button>
+            </div>
+          </div>
+          <div class="pair" id="today-actions" hidden>
             <button type="button" class="btn-outline" id="btn-tomorrow">Do it tomorrow</button>
             <button type="button" class="btn-outline" id="btn-skip">Skip</button>
           </div>
@@ -140,7 +147,7 @@
         <span>A new version is ready.</span>
         <button type="button" id="update-refresh">Refresh</button>
       </div>
-      <p class="build-stamp">Build <span id="build-stamp">003</span></p>
+      <p class="build-stamp">Build <span id="build-stamp">004</span></p>
     </div>
   </body>
 </html>

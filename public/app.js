@@ -1,8 +1,7 @@
 /* On Your Marks – the app's starting point: screens, tabs and the offline copy (service worker). */
 
 import { BUILD } from './parts/core.js';
-import { SAMPLE_SESSION } from './parts/sample.js';
-import { showToday } from './parts/today.js';
+import { forgetToday, loadToday, setUpToday } from './parts/today.js';
 import { checkSignedIn, setUpSignIn, signInMessage, signOut } from './parts/account.js';
 
 const SCREENS = ['signin', 'today', 'plan', 'alerts'];
@@ -10,14 +9,13 @@ const SCREENS = ['signin', 'today', 'plan', 'alerts'];
 function showSignIn() {
   showScreen('signin');
   document.getElementById('tabs').hidden = true;
-  document.getElementById('preview-note').hidden = true;
 }
 
 function showApp(name) {
   if (name) document.getElementById('account-name').textContent = name;
   document.getElementById('tabs').hidden = false;
-  document.getElementById('preview-note').hidden = false;
   showScreen('today');
+  loadToday();
 }
 
 function showScreen(name) {
@@ -76,9 +74,12 @@ function setUpOfflineCopy() {
 
 document.getElementById('build-stamp').textContent = BUILD;
 setUpTabs();
-showToday(SAMPLE_SESSION);
+setUpToday(showSignIn);
 setUpSignIn(showApp);
-document.getElementById('btn-signout').addEventListener('click', () => signOut(showSignIn));
+document.getElementById('btn-signout').addEventListener('click', () => {
+  forgetToday();
+  signOut(showSignIn);
+});
 setUpOfflineCopy();
 
 checkSignedIn().then((state) => {
