@@ -54,11 +54,11 @@ npm run check
 - `public/sw.js` – `CACHE` (`on-your-marks-vNNN`): this is what makes phones pick up the new version
 - `worker/build.js` – `BUILD`
 
-**Deploying staging:** automatic. Cloudflare (Workers Builds, connected to this repository in the dashboard on the `on-your-marks-staging` Worker) deploys every push to `main` within a couple of minutes. Run `npm run check` before every push: Cloudflare does not run the checks, and GitHub's run reports after the deploy rather than before it.
+**Deploying staging:** automatic. Cloudflare (Workers Builds, connected to this repository in the dashboard on the `on-your-marks-staging` Worker) deploys every push to `main` within a couple of minutes. Push to a `build/*` branch to run the full GitHub checks before pushing that commit to `main`. Cloudflare does not run the checks on its automatic deployment.
 
 Staging: https://on-your-marks-staging.mccullough-kerry.workers.dev (health: `/api/health`).
 
-**Deploying production:** not set up yet; decided before launch. `.github/workflows/deploy.yml` (a manual Run button that runs every check first, using Cloudflare keys Kerry adds to GitHub herself) is one option, kept for that.
+**Deploying production:** configuration and approval are still required before launch. The manual Deploy workflow requires `main`, typed confirmation, and successful Chromium, WebKit and security checks on the same commit. Apply the database migrations to the production database before releasing the matching Worker. Kerry adds any required Cloudflare secrets to GitHub.
 
 ## 5. The database: making a change
 
@@ -72,7 +72,7 @@ Staging: https://on-your-marks-staging.mccullough-kerry.workers.dev (health: `/a
 
 ## 6. Signing Mark in (Kerry)
 
-- **A setup code:** Neon → the project → **SQL Editor** → run `select private.new_setup_code();` It shows a code like `K7QM-3XPD-T2`, once. It works once, within 24 hours. Give it to Mark; he taps **First time on this phone?** and types it in, then Face ID. (Ten wrong codes in an hour lock set-up for the rest of the hour.)
+- **A setup code:** Neon → the project → **SQL Editor** → run `select private.new_setup_code();` It shows a code like `K7QM-3XPD-T2`, once. It works once, within 24 hours. Give it to Mark; he taps **First time on this phone?** and types it in, then Face ID. (If the app says you’ve tried too often, wait a minute and retry.)
 - **A new phone, or a lost passkey:** make a new code the same way. His plan and history stay.
 - **A lost or stolen phone:** run `select private.revoke_passkeys();` – every passkey stops working and every session ends – then make a new code.
 - Each address has its own passkeys: one on staging (for testing) doesn't work on the live app, and the other way round.

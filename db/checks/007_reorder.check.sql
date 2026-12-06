@@ -1,9 +1,9 @@
 -- On Your Marks – read-only checks for migration 007 (build 008). Run after the migration; every line must say ok.
-select 'oym_worker can run exactly the thirty-three api functions' as check_name,
+select 'oym_worker can run at least thirty-three api functions (at 007)' as check_name,
   case when (
     select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'api' and has_function_privilege('oym_worker', p.oid, 'execute')
-  ) = 33 then 'ok' else 'PROBLEM' end as result
+  ) >= 33 then 'ok' else 'PROBLEM' end as result
 union all
 select 'every api function is security definer with an empty search path',
   case when not exists (

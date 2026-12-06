@@ -71,10 +71,29 @@ const ROUTES = {
   '/api/signout': 'POST',
 };
 
+/* The Cloudflare-provided client address stays at the edge. Use a shared bucket if it is absent. */
+async function publicApiLimit(request, env, flow) {
+  const address = request.headers.get('CF-Connecting-IP') || 'unknown';
+  const limiter = env.PUBLIC_API_LIMIT;
+  if (!limiter) return json({ error: 'not-ready' }, 503);
+  try {
+    const result = await limiter.limit({ key: flow + ':' + address });
+    if (!result.success) return json({ error: 'too-many-tries' }, 429, { 'Retry-After': '60' });
+  } catch {
+    return json({ error: 'not-ready' }, 503);
+  }
+  return null;
+}
+
 async function signedInRoute(request, env, path) {
   const method = ROUTES[path];
   if (request.method !== method) return json({ error: 'not-allowed' }, 405, { Allow: method });
   if (method === 'POST') checkOrigin(request, env);
+  const flow = path.startsWith('/api/setup/') ? 'setup' : path.startsWith('/api/signin/') ? 'signin' : null;
+  if (flow) {
+    const limited = await publicApiLimit(request, env, flow);
+    if (limited) return limited;
+  }
   const sql = database(env);
   if (!sql) return json({ error: 'not-ready' }, 503);
 
@@ -106,6 +125,8 @@ async function signedInRoute(request, env, path) {
 async function api(request, env, url) {
   if (url.pathname === '/api/health') {
     if (request.method !== 'GET') return json({ error: 'not-allowed' }, 405, { Allow: 'GET' });
+    const limited = await publicApiLimit(request, env, 'health');
+    if (limited) return limited;
     return json({
       ok: true,
       build: BUILD,
@@ -117,7 +138,10 @@ async function api(request, env, url) {
     try {
       return await signedInRoute(request, env, url.pathname);
     } catch (e) {
-      if (e instanceof Refusal) return json({ error: e.code }, e.status);
+      if (e instanceof Refusal) {
+        const headers = e.status === 429 ? { 'Retry-After': '60' } : {};
+        return json({ error: e.code }, e.status, headers);
+      }
       throw e;
     }
   }

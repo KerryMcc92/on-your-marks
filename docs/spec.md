@@ -21,6 +21,13 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 012 – protect sign-in and gate production releases (6 Dec 2026)
+
+- Kerry approved the first two priorities from the Build 011 adversarial review. Sign-in, setup and health each have a per-client Cloudflare limit of 10 requests per minute before Neon. A refused request gets 429 and a retry hint. Cloudflare counts separately by location, and people sharing an address also share its budget.
+- Migration 009 gives sign-in and setup separate five-minute challenge pools. Only a valid setup code uses a setup slot. The earlier functions remain available for a Build 011 rollback. A large distributed volume can still fill the bounded sign-in pool.
+- The manual Deploy workflow checks the selected commit with the same Chromium, WebKit and security jobs as the Checks workflow. GitHub runs Checks on build branches for pre-staging verification. The WebKit error-message test now supplies both browser APIs that the app's passkey check requires.
+- Status: prepared for staging. A real iPhone sign-in remains the final device check.
+
 ### Build 011 – what you did, once a workout is finished (6 Dec 2026)
 
 - Kerry: "The today screen looks so empty when a workout is finished". Four options were mocked up on a design canvas (https://claude.ai/artifact/51YkZPARVPvTGX2QkEnnkM): A what you did, B this week (days ticked, sessions, days in a row), C tomorrow in full, D round the track. Kerry chose **A**. Rejected for now: B (needs the history work, so it comes with that), C (says nothing about what he's just done), D (fiddly to draw on small phones). My suggestion to add D's round count to A wasn't taken.

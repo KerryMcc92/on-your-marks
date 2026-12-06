@@ -109,7 +109,7 @@ export async function setupStart(sql, env, body) {
   const { rpID } = where(env);
   const code = typeof body.code === 'string' ? body.code.slice(0, 40) : '';
   const challenge = randomBase64url();
-  const found = await call(sql, 'select api.setup_start($1, $2) as v', [code, challenge]);
+  const found = await call(sql, 'select api.setup_start_limited($1, $2) as v', [code, challenge]);
   if (found.refused === 'too-many-tries') throw new Refusal(429, 'too-many-tries');
   if (found.refused) throw new Refusal(401, 'code-not-recognised');
   const options = await generateRegistrationOptions({
@@ -175,7 +175,8 @@ export async function setupFinish(sql, env, body) {
 export async function signinStart(sql, env) {
   const { rpID } = where(env);
   const challenge = randomBase64url();
-  const started = await call(sql, 'select api.signin_start($1) as v', [challenge]);
+  const started = await call(sql, 'select api.signin_start_limited($1) as v', [challenge]);
+  if (started.refused === 'too-many-tries') throw new Refusal(429, 'too-many-tries');
   const options = await generateAuthenticationOptions({
     rpID,
     challenge: isoBase64URL.toBuffer(challenge),

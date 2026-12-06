@@ -1,9 +1,9 @@
 -- On Your Marks – read-only checks for migration 008 (build 011). Run after the migration; every line must say ok.
-select 'oym_worker can still run exactly the thirty-three api functions' as check_name,
+select 'oym_worker can still run at least thirty-three api functions (at 008)' as check_name,
   case when (
     select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'api' and has_function_privilege('oym_worker', p.oid, 'execute')
-  ) = 33 then 'ok' else 'PROBLEM' end as result
+  ) >= 33 then 'ok' else 'PROBLEM' end as result
 union all
 select 'nobody but the owner can run private.today_for',
   case when not has_function_privilege('oym_worker', 'private.today_for(uuid)', 'execute')

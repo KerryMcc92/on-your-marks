@@ -1,10 +1,10 @@
 # Deploys the app to Cloudflare – only when Kerry presses "Run workflow" in GitHub (Actions → Deploy → Run workflow).
-# Nothing deploys on its own.
+# This workflow only deploys on demand. Cloudflare Workers Builds handles automatic staging deploys.
 #
 #  - Staging: choose "staging".
 #  - Production: choose "production" AND type the word production in the confirm box. Staging always comes first.
 #
-# Every check runs first, in this same run; a failed check means nothing is deployed.
+# Reuse the full Checks workflow for the selected commit before any manual deploy.
 #
 # Needs two repository secrets, which Kerry adds herself (Settings → Secrets and variables → Actions):
 #   CLOUDFLARE_API_TOKEN   a Cloudflare API token made from the "Edit Cloudflare Workers" template
@@ -33,24 +33,35 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  deploy:
+  confirm:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 5
     steps:
+      - name: Production requires main
+        if: ${{ inputs.target == 'production' && github.ref != 'refs/heads/main' }}
+        run: |
+          echo "Select main to deploy to production."
+          exit 1
       - name: Production needs the word typed
         if: ${{ inputs.target == 'production' && inputs.confirm != 'production' }}
         run: |
           echo "To deploy to production, type the word production in the confirm box."
           exit 1
+  verify:
+    needs: confirm
+    uses: ./.github/workflows/checks.yml
+
+  deploy:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - name: Every check first
-        run: npm run check
       - name: Deploy to staging
         if: ${{ inputs.target == 'staging' }}
         env:

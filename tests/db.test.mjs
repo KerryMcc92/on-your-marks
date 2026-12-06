@@ -1008,3 +1008,38 @@ test('a skipped day lists nothing done (build 011)', async () => {
   assert.equal(t.last.outcome, 'skipped');
   assert.deepEqual(t.last.items, []);
 });
+
+test('setup remains available when the sign-in pool fills (Build 012, review 1)', async () => {
+  const db = await buildDb();
+  const code = (await db.query('select private.new_setup_code() as c')).rows[0].c;
+  await db.query("insert into private.challenge (kind, challenge) select 'sign-in', $1 from generate_series(1, 250)", [
+    CHALLENGE,
+  ]);
+  const busy = await worker(db, 'select api.signin_start_limited($1) as v', [CHALLENGE]);
+  assert.equal(busy.refused, 'too-many-tries');
+  const context = await worker(db, 'select api.setup_start_limited($1, $2) as v', [code, CHALLENGE]);
+  assert.ok(context.challengeId, 'a full sign-in pool prevented recovery');
+  assert.equal(context.name, 'Mark');
+});
+
+test('wrong setup codes and a full setup pool do not block other auth flows (Build 012, review 1)', async () => {
+  const db = await buildDb();
+  const code = (await db.query('select private.new_setup_code() as c')).rows[0].c;
+  for (let i = 0; i < 11; i++) {
+    const result = await worker(db, 'select api.setup_start_limited($1, $2) as v', ['BAD-CODE', CHALLENGE]);
+    assert.equal(result.refused, 'code-not-recognised');
+  }
+  const recovery = await worker(db, 'select api.setup_start_limited($1, $2) as v', [code, CHALLENGE]);
+  assert.ok(recovery.challengeId, 'other attempts blocked a valid code');
+  await db.query(
+    'insert into private.challenge (kind, challenge, person_id, setup_code_id) select c.kind, c.challenge, c.person_id, c.setup_code_id from private.challenge c cross join generate_series(1, 19) where c.id = $1',
+    [recovery.challengeId],
+  );
+  const busy = await worker(db, 'select api.setup_start_limited($1, $2) as v', [code, CHALLENGE]);
+  assert.equal(busy.refused, 'too-many-tries');
+  const signIn = await worker(db, 'select api.signin_start_limited($1) as v', [CHALLENGE]);
+  assert.ok(signIn.challengeId, 'a full setup pool prevented sign-in');
+  await db.exec("update private.challenge set expires_at = now() - interval '1 second' where kind = 'register'");
+  const retry = await worker(db, 'select api.setup_start_limited($1, $2) as v', [code, CHALLENGE]);
+  assert.ok(retry.challengeId, 'expired challenges still counted');
+});

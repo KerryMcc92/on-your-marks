@@ -31,7 +31,7 @@ function recall(key) {
 /* What Mark reads when something goes wrong. Never a technical reason. */
 const SAY = {
   'code-not-recognised': "That code didn't work. Check it with Kerry – each code works once, within 24 hours.",
-  'too-many-tries': 'Too many tries for now. Wait an hour, then try again.',
+  'too-many-tries': 'Too many tries for now. Wait a minute, then try again.',
   'passkey-not-accepted': "Face ID didn't work that time. Try again.",
   'passkey-not-recognised': "This phone isn't set up yet. Ask Kerry for a setup code.",
   'try-again': 'That took a little too long. Try again.',

@@ -4,14 +4,15 @@ name: Checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, 'build/**']
   workflow_dispatch:
+  workflow_call:
 
 permissions:
   contents: read
 
 concurrency:
-  group: checks-${{ github.ref }}
+  group: checks-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: false
 
 jobs:

@@ -1,6 +1,7 @@
 /* On Your Marks – the Worker's own checks (build 001), with a stand-in for Cloudflare's file store.
    Run: node tests/worker.test.mjs */
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import worker from '../worker/index.js';
 import { BUILD } from '../worker/build.js';
@@ -9,6 +10,7 @@ import { useDatabaseFactory } from '../worker/db.js';
 const served = [];
 const env = {
   ENVIRONMENT: 'checks',
+  PUBLIC_API_LIMIT: { limit: async () => ({ success: true }) },
   ASSETS: {
     fetch: async (request) => {
       served.push(new URL(request.url).pathname);
@@ -563,4 +565,78 @@ test('a new order goes to the database as a list of exercise ids; odd lists are 
     assert.equal((await post(bad)).status, 400, JSON.stringify(bad).slice(0, 60));
   }
   assert.equal(seen.queries.length, 1);
+});
+
+test('public auth and health budgets are scoped per caller and flow before Neon (Build 012, review 1)', async () => {
+  const seen = fakeDatabase([{ v: { refused: 'code-not-recognised' }, answer: { ok: true } }]);
+  const spent = new Set();
+  const rateLimit = {
+    limit: async ({ key }) => {
+      const success = !spent.has(key);
+      spent.add(key);
+      return { success };
+    },
+  };
+  const request = (path, address) =>
+    worker.fetch(
+      new Request(APP + path, {
+        method: path === '/api/health' ? 'GET' : 'POST',
+        headers: { Origin: APP, 'CF-Connecting-IP': address, 'X-Forwarded-For': 'ignored' },
+      }),
+      { ...signinEnv, PUBLIC_API_LIMIT: rateLimit },
+    );
+
+  const caller = '192.0.2.1';
+  assert.equal((await request('/api/setup/start', caller)).status, 401);
+  const refused = await request('/api/setup/finish', caller);
+  assert.equal(refused.status, 429);
+  assert.equal(refused.headers.get('Retry-After'), '60');
+  assert.deepEqual(await refused.json(), { error: 'too-many-tries' });
+  assert.equal((await request('/api/setup/start', '192.0.2.2')).status, 401);
+  assert.equal((await request('/api/signin/finish', caller)).status, 400);
+  assert.equal((await request('/api/signin/start', caller)).status, 429);
+  assert.equal((await request('/api/health', caller)).status, 200);
+  assert.equal((await request('/api/health', caller)).status, 429);
+  assert.equal(seen.queries.length, 3);
+});
+
+test('the sign-in challenge budget returns a clear 429 (Build 012, review 1)', async () => {
+  fakeDatabase([{ v: { refused: 'too-many-tries' } }]);
+  const answer = await worker.fetch(
+    new Request(APP + '/api/signin/start', { method: 'POST', headers: { Origin: APP } }),
+    signinEnv,
+  );
+  assert.equal(answer.status, 429);
+  assert.equal(answer.headers.get('Retry-After'), '60');
+});
+
+test('a missing or failed edge limiter stops calls before Neon (Build 012, review 1)', async () => {
+  const seen = fakeDatabase([]);
+  for (const binding of [
+    undefined,
+    {
+      limit: async () => {
+        throw new Error('unavailable');
+      },
+    },
+  ]) {
+    const response = await worker.fetch(
+      new Request(APP + '/api/setup/start', { method: 'POST', headers: { Origin: APP } }),
+      { ...signinEnv, PUBLIC_API_LIMIT: binding },
+    );
+    assert.equal(response.status, 503);
+    assert.deepEqual(await response.json(), { error: 'not-ready' });
+  }
+  assert.equal(seen.queries.length, 0);
+});
+
+test('deploy waits for the same commit’s full checks workflow (Build 012, review 2)', () => {
+  const deploy = readFileSync(new URL('../.github/workflows/deploy.yml', import.meta.url), 'utf8');
+  const checks = readFileSync(new URL('../.github/workflows/checks.yml', import.meta.url), 'utf8');
+  assert.match(checks, /^ {2}workflow_call:/m);
+  for (const job of ['checks', 'safari', 'security']) {
+    assert.match(checks, new RegExp('^  ' + job + ':', 'm'));
+  }
+  assert.match(deploy, /^ {2}verify:\n(?: {4}[^\n]+\n)*? {4}uses: \.\/\.github\/workflows\/checks\.yml$/m);
+  assert.match(deploy, /^ {2}deploy:\n {4}needs: verify$/m);
 });

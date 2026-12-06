@@ -114,6 +114,7 @@ function serveAsset(p) {
 
 const ENV = {
   ENVIRONMENT: 'checks',
+  PUBLIC_API_LIMIT: { limit: async () => ({ success: true }) },
   DATABASE_URL: 'postgresql://checks@stand-in/neondb',
   APP_ORIGIN: '', // set once the server knows its port
   ASSETS: {
@@ -1162,7 +1163,7 @@ check('Changes are only accepted from the app’s own page (build 003)', async (
   assert(fine.status === 200, 'the app’s own page was refused: ' + fine.status);
 });
 
-check('An odd answer from the server still gets plain words (build 003, Semgrep no-stringify-keys)', async (ctx) => {
+check('An odd setup error gets plain words in Chromium and WebKit (Build 012, review 2)', async (ctx) => {
   const { context, page } = await open(ctx, ctx.base, { signedIn: false });
   await page.route('**/api/setup/start', (route) =>
     route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"constructor"}' }),
@@ -1172,8 +1173,12 @@ check('An odd answer from the server still gets plain words (build 003, Semgrep 
   await page.evaluate(() => {
     // pretend this browser can do passkeys, so the request is made
     if (typeof window.PublicKeyCredential !== 'function') window.PublicKeyCredential = function () {};
+    if (!navigator.credentials) Object.defineProperty(navigator, 'credentials', { value: {} });
   });
-  await page.click('#btn-setup');
+  await Promise.all([
+    page.waitForResponse((response) => new URL(response.url()).pathname === '/api/setup/start'),
+    page.click('#btn-setup'),
+  ]);
   await page.waitForFunction(() => document.getElementById('signin-status').textContent.length > 0);
   const said = await page.textContent('#signin-status');
   await context.close();
