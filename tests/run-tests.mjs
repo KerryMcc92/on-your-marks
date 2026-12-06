@@ -704,55 +704,35 @@ check('Plan: the rest day has nothing to change (build 005)', async (ctx) => {
   assert(!add, 'Add shows on the rest day');
 });
 
-/* ---------- build 009, fix: the tab bar sat too high when the app first opened on an iPhone ----------
-   iOS's own bug (the screen measured a status bar short at first) can't happen in these browsers, so this watches
-   for the fix: the tab bar is taken out and put back as the app opens, when it comes back to the front, and when
-   the screen changes size – and it still ends up pinned to the very bottom. */
+/* ---------- build 010, fix: the tab bar sat too high when the app first opened on an iPhone ----------
+   Build 009's re-measure didn't work on Kerry's iPhone and was taken out (its two checks with it). iOS only measures
+   the screen properly once a page is longer than it, so every page is made at least the status bar's height longer.
+   These browsers have no status bar, so the first check reads the style and the second makes sure that, here, a
+   short page still doesn't scroll and the tab bar still ends at the very bottom. */
 
-check('The tab bar is re-measured as the app opens and comes back to the front (build 009, iPhone)', async (ctx) => {
-  const { context, page, problems } = await open(ctx, ctx.base, { fresh: false });
-  await page.waitForTimeout(500); // let the opening re-measure finish, so only what follows is counted
-  await page.evaluate(() => {
-    window.__refits = 0;
-    new MutationObserver(() => window.__refits++).observe(document.getElementById('tabs'), {
-      attributes: true,
-      attributeFilter: ['style'],
-    });
-  });
-  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
-  await page.waitForTimeout(500);
-  const onShow = await page.evaluate(() => window.__refits);
-  await page.setViewportSize({ width: 390, height: 700 });
-  await page.waitForTimeout(200);
-  const afterResize = await page.evaluate(() => window.__refits);
-  const gap = await page.evaluate(
-    () => window.innerHeight - document.getElementById('tabs').getBoundingClientRect().bottom,
-  );
-  const display = await page.evaluate(() => getComputedStyle(document.getElementById('tabs')).display);
-  await context.close();
-  assert(onShow > 0, 'not re-measured when the app came back to the front');
-  assert(afterResize > onShow, 'not re-measured when the screen changed size');
-  assert(Math.abs(gap) < 1 && display !== 'none', `tab bar not at the bottom (gap ${gap}, display ${display})`);
-  assert(!problems.length, problems.join(' | '));
-});
-
-check('The tab bar is re-measured straight after opening, signed in (build 009, iPhone)', async (ctx) => {
-  const { context, page } = await open(ctx, ctx.base, { fresh: false });
-  await page.addInitScript(() => {
-    window.__refits = 0;
-    document.addEventListener('DOMContentLoaded', () =>
-      new MutationObserver(() => window.__refits++).observe(document.getElementById('tabs'), {
-        attributes: true,
-        attributeFilter: ['style'],
-      }),
+check(
+  'Every page is at least a status bar longer than the screen (build 010, iPhone)',
+  () => {
+    const css = read('public/app.css').replace(/\/\*[\s\S]*?\*\//g, '');
+    const rule = (css.match(/(^|\n)html\s*\{([^}]*)\}/) || [])[2] || '';
+    assert(
+      /min-height:\s*calc\(100%\s*\+\s*env\(safe-area-inset-top\)\)/.test(rule),
+      'html has no min-height that adds the status bar: ' + rule.trim(),
     );
-  });
-  await page.reload();
-  await page.waitForSelector('#today-title:not(:empty)');
-  await page.waitForTimeout(500);
-  const refits = await page.evaluate(() => window.__refits);
+  },
+  { browser: false },
+);
+
+check('Without a status bar, a short page doesn’t scroll and the tab bar is at the bottom (build 010)', async (ctx) => {
+  const { context, page, problems } = await open(ctx, ctx.base, { fresh: false, height: 1400 });
+  const r = await page.evaluate(() => ({
+    extra: document.documentElement.scrollHeight - window.innerHeight,
+    gap: window.innerHeight - document.getElementById('tabs').getBoundingClientRect().bottom,
+  }));
   await context.close();
-  assert(refits > 0, 'not re-measured on opening');
+  assert(r.extra <= 0, `the page scrolls by ${r.extra}px`);
+  assert(Math.abs(r.gap) < 1, `tab bar not at the bottom (gap ${r.gap})`);
+  assert(!problems.length, problems.join(' | '));
 });
 
 /* ---------- build 008: dragging into a new order ---------- */

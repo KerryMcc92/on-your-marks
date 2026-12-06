@@ -21,6 +21,14 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 010 – fix, second try: the tab bar sat too high when the app first opened (6 Dec 2026)
+
+- Build 009's re-measure didn't fix it on Kerry's iPhone. More digging: a known iOS bug, with other people reporting the same status-bar-sized gap under a bar pinned to the bottom of a Home Screen web app. iOS only measures the screen properly once a page is longer than it – which is why going to Plan (a long page) and back put it right, and why the short "Done for today" page showed it.
+- Kerry: "Try A" – every page is at least the status bar's height longer than the screen (`html { min-height: calc(100% + env(safe-area-inset-top)) }`, the workaround others report works). Build 009's re-measure is taken out, as it didn't help. Trade-off, accepted: on a short page Mark may be able to scroll up and down by about a finger's width. Rejected for now: B, a fixed-height frame with the content scrolling inside it (bigger change, loses tapping the clock to go to the top) – still the fallback if A fails.
+- Checks: "Every page is at least a status bar longer than the screen" (reads the style – these browsers have no status bar), shown failing on build 009 first; "Without a status bar, a short page doesn't scroll and the tab bar is at the bottom", which guards everywhere else. Build 009's two checks are removed with its code. The real test is Kerry's iPhone.
+- To try on staging: make sure the stamp says Build 010 (tap Refresh if offered), swipe the app away, open it from the Home Screen.
+- Status: built and pushed; staging deploys from `main`.
+
 ### Build 009 – fix: the tab bar sat too high when the app first opened (6 Dec 2026)
 
 - Found by Kerry on her iPhone (Home Screen app, build 008): on opening, the tab bar sat about a status bar's height above the bottom, with a blank band under it; going to Plan and back put it right.
@@ -28,7 +36,7 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - Kerry: "A" – as the app opens (and on the next frame, and once more a moment later), when it comes back to the front, and when the screen turns or changes size, the tab bar is taken out and put back, which makes iOS measure again. Nothing looks different. Rejected: B, a fixed-height frame with the content scrolling inside it (bigger change, alters scrolling such as tapping the clock to go to the top, and could still be caught by the same wrong first measurement); C, a plain status bar (avoids the bug but loses the red header running to the top). B is the fallback if A doesn't fix it on the phone.
 - Checks: "The tab bar is re-measured straight after opening" and "… as the app opens and comes back to the front", both shown failing on build 008 first. The checking browsers don't have iOS's bug, so they watch for the re-measure and that the bar still ends at the very bottom; the real test is Kerry's iPhone.
 - To try on staging: close the app fully (swipe it away), open it from the Home Screen, and look at the tab bar.
-- Status: built and pushed; staging deploys from `main`.
+- Status: **didn't work** – Kerry, 6 Dec 2026: the bar still sat high on her iPhone. Taken out in build 010, with its two checks.
 
 ### Build 008 – drag exercises into a new order (6 Dec 2026)
 

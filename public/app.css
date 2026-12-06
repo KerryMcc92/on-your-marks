@@ -57,6 +57,12 @@ body {
   font-size: 16px;
   -webkit-text-size-adjust: 100%;
 }
+/* iPhone fix (build 010). Opened from the Home Screen, iOS can measure the screen a status bar short at first, and
+   the tab bar, pinned to the bottom, sits that much too high – until a page is longer than the screen. So every page
+   is at least the status bar's height longer. Elsewhere the status bar's height is 0 and nothing changes. */
+html {
+  min-height: calc(100% + env(safe-area-inset-top));
+}
 button {
   font-family: inherit;
   font-size: inherit;
