@@ -90,7 +90,7 @@ async function change(path, body) {
 
 /* ---------- drawing ---------- */
 
-function exerciseRow(item, index, ready) {
+function exerciseRow(item, index, next) {
   const tick = el(
     'button',
     {
@@ -98,19 +98,19 @@ function exerciseRow(item, index, ready) {
       class: 'exercise-tick',
       'aria-pressed': String(item.done),
       'data-item': item.id,
-      disabled: !ready,
       on: { click: () => tickItem(item) },
     },
     [
       el('span', { class: 'tick-circle' }, [svg('0 0 24 24', [['polyline', { points: '5 12 10 17 19 7' }]])]),
       el('span', {}, [
+        next ? el('span', { class: 'next-exercise-label', text: 'Next exercise' }) : null,
         el('span', { class: 'exercise-name', text: item.name }),
         el('span', { class: 'exercise-detail', text: detailOf(item) }),
       ]),
     ],
   );
   const parts = [tick];
-  if (item.weighted && ready) {
+  if (item.weighted) {
     const id = `weight-${index + 1}`;
     const shown = item.weightKg ?? item.lastWeightKg;
     const input = el('input', {
@@ -133,7 +133,7 @@ function exerciseRow(item, index, ready) {
       ]),
     );
   }
-  return el('li', { class: 'exercise' }, parts);
+  return el('li', { class: next ? 'exercise exercise-next' : 'exercise', 'aria-current': next ? 'step' : null }, parts);
 }
 
 function show(t) {
@@ -143,12 +143,24 @@ function show(t) {
   const items = t.items || [];
   const done = items.filter((i) => i.done).length;
 
+  const complete = t.state === 'done' && t.last.outcome === 'done';
+  const screen = byId('screen-today');
+  screen.classList.toggle('session-complete', complete);
+  const completion = byId('today-completion');
+  completion.hidden = !complete;
+  if (complete) {
+    const recap = t.last.items;
+    const count =
+      Array.isArray(recap) && Number.isInteger(t.last.total) ? ` · ${recap.length} of ${t.last.total} done` : '';
+    completion.textContent = t.last.name + count;
+  }
+
   byId('today-date').textContent = dateWords(t.date);
   byId('today-badge').textContent = t.state === 'done' ? '✓' : String(t.position);
 
   if (t.state === 'done') {
     byId('today-kicker').textContent = 'Done for today';
-    byId('today-title').textContent = t.last.outcome === 'skipped' ? `${t.last.name} skipped` : `${t.last.name} done`;
+    byId('today-title').textContent = complete ? 'Session complete' : `${t.last.name} skipped`;
   } else if (t.state === 'moved') {
     byId('today-kicker').textContent = 'Moved to tomorrow';
     byId('today-title').textContent = t.session.title;
@@ -159,22 +171,28 @@ function show(t) {
   }
 
   // progress: only while there's a session to do
-  byId('today-progress').hidden = !ready;
-  byId('today-progress-text').hidden = !ready;
-  if (ready) {
+  byId('today-progress-row').hidden = !ready || items.length === 0;
+  if (ready && items.length) {
     const progress = byId('today-progress');
     progress.setAttribute('aria-valuemax', String(items.length));
     progress.setAttribute('aria-valuenow', String(done));
-    byId('today-progress-fill').style.width = `${items.length ? Math.round((done / items.length) * 100) : 0}%`;
+    progress.replaceChildren(
+      ...items.map((item) =>
+        el('span', { class: item.done ? 'progress-segment is-done' : 'progress-segment', 'aria-hidden': 'true' }),
+      ),
+    );
     byId('today-progress-text').textContent =
       done === items.length
-        ? `All ${items.length} done – well run`
+        ? `All ${items.length} done – well done`
         : `${done} of ${items.length} done${t.session.effort ? ' · ' + t.session.effort : ''}`;
   }
 
   byId('today-warmup').textContent = ready && t.session.warmup ? t.session.warmup : '';
   byId('today-warmup').hidden = !(ready && t.session.warmup);
-  byId('today-list').replaceChildren(...(ready ? items.map((item, index) => exerciseRow(item, index, ready)) : []));
+  const nextExercise = items.findIndex((item) => !item.done);
+  byId('today-list').replaceChildren(
+    ...(ready ? items.map((item, index) => exerciseRow(item, index, index === nextExercise)) : []),
+  );
   byId('today-list').hidden = !ready;
 
   // the message for rest, done and moved days

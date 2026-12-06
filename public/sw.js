@@ -1,4 +1,4 @@
-/* On Your Marks – the offline copy (service worker).
+/* Baseline – the offline copy (service worker).
 
    - CACHE carries the build number and MUST change every build (a check holds it to the page's build stamp), so
      each build's files are saved together and old copies are cleared out when it takes over.
@@ -9,7 +9,7 @@
    - A new version installs and waits. The app offers "A new version is ready" and sends SKIP_WAITING when Mark
      taps Refresh, so nothing reloads underneath him. */
 
-const CACHE = 'on-your-marks-v012';
+const CACHE = 'on-your-marks-v013';
 
 /* Every file the app needs to open with no signal. A check fails if a file in public/ is missing from here
    (other than this worker itself, the font licences, robots.txt, 404.html and _headers). */
@@ -24,6 +24,7 @@ const SHELL = [
   '/parts/plan.js',
   '/parts/today.js',
   '/manifest.json',
+  '/icons/baseline-mark.svg',
   '/icons/icon-192.png',
   '/icons/icon-512.png',
   '/icons/icon-maskable-512.png',
@@ -78,14 +79,16 @@ self.addEventListener('fetch', (event) => {
 
 /* Alerts (build 007): show what the Worker sent; a tap opens the app (or brings it to the front). */
 self.addEventListener('push', (event) => {
-  let message = { title: 'On Your Marks', body: '' };
+  let message = { title: 'Baseline', body: '' };
   try {
     message = { ...message, ...event.data.json() };
   } catch {
     /* an empty or unreadable alert still shows the app's name */
   }
+  // Existing database alerts can still use either of the old brand headings.
+  const oldBrand = message.title === 'On Your Marks' || message.title === 'On your marks…';
   event.waitUntil(
-    self.registration.showNotification(String(message.title).slice(0, 80), {
+    self.registration.showNotification((oldBrand ? 'Baseline' : String(message.title)).slice(0, 80), {
       body: String(message.body).slice(0, 200),
       tag: typeof message.tag === 'string' ? message.tag : 'oym',
       icon: '/icons/icon-192.png',

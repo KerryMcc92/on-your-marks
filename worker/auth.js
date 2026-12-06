@@ -101,7 +101,7 @@ export async function call(sql, text, params, refusal = 'refused') {
   return rows && rows[0] ? rows[0].v : null;
 }
 
-const PASSKEY_NAME = 'On Your Marks';
+const PASSKEY_NAME = 'Baseline';
 
 /* ---------- setting up a passkey with a setup code ---------- */
 

@@ -1,11 +1,11 @@
-# On Your Marks – running spec
+# Baseline – running spec
 
 What the app is, the decisions in force (with what was rejected), and what each build changed and why. Newest build first. The full workout programme and the build plan are also kept in the "Exercise app" Project on claude.ai.
 
 ## Decisions in force
 
 - **For:** Mark (47), one user. Goals: strength, balance, cardio, VO2 max, bone density. Kit: kettlebells, Concept2 BikeErg, resistance bands, walking.
-- **Name and look:** On Your Marks; athletics track – track red #B83A25, lane lines, Barlow Condensed headings, Inter body.
+- **Name and look:** Baseline (formerly On Your Marks) – forest green and warm ivory, with a kettlebell inside the lowercase b.
 - **Programme:** comes ready-made. A six-day cycle (Strength A, Engine, Walk, Strength B, Steady + Balance, Rest), four rounds with different exercises each round, Round 4 lighter, then round again a notch harder. Mark can edit, add, remove or swap exercises for this round or every round, and restore the starting plan. *Rejected:* a weekly (Mon–Sun) plan; Mark typing in every exercise himself.
 - **Moving on:** the cycle moves on when Mark finishes or skips a session, never just because a day passes. "Do it tomorrow" keeps his place.
 - **Recorded:** ticks, the weight actually used, how a session felt (easy / about right / hard), and his history. Used to suggest going heavier.
@@ -20,6 +20,13 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - **Passkeys belong to one web address.** Moving to a different address later means Mark registers again.
 
 ## Builds
+
+### Build 013 – Baseline branding and workout flow (6 Dec 2026)
+
+- Kerry approved the green kettlebell identity and the two Today mockups. The first unfinished exercise gets a visible label and a soft highlight. Each exercise has a segment in the progress bar, with counts still in plain text. All exercises remain available in any order.
+- A completed session has a distinct heading and shows the exact number of exercises finished, the existing recap and how it felt, plus the link to tomorrow’s session. Completing early, skipping and moving to tomorrow keep their existing rules. The mockups guide the visual hierarchy rather than adding a guided sequence or new workout metrics.
+- Baseline is used across the interface, install metadata, app icons, new passkey prompts and alert headings. The existing app address, passkey identity and saved workout data carry across.
+- Status: prepared for staging.
 
 ### Build 012 – protect sign-in and gate production releases (6 Dec 2026)
 

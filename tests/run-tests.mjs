@@ -42,6 +42,7 @@ const TYPES = {
   '.css': 'text/css; charset=utf-8',
   '.json': 'application/json',
   '.png': 'image/png',
+  '.svg': 'image/svg+xml',
   '.woff2': 'font/woff2',
   '.txt': 'text/plain; charset=utf-8',
 };
@@ -401,6 +402,29 @@ check(
   },
 );
 
+check('Baseline Today highlights the first unticked exercise as progress changes (Build 013)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base);
+  try {
+    assert((await page.title()) === 'Baseline', 'the window title does not use the new brand');
+    const mark = await page.request.get(ctx.base + '/icons/baseline-mark.svg');
+    assert(mark.ok() && mark.headers()['content-type'] === 'image/svg+xml', 'the header mark is not served as SVG');
+    const ticks = page.locator('#today-list .exercise-tick');
+    const highlighted = () => page.locator('#today-list [aria-current="step"] .exercise-name').allTextContents();
+    assert((await highlighted()).join() === 'Goblet squat', 'the first exercise is not highlighted');
+    await ticks.nth(2).click();
+    await progressIs(page, '1 of 5 done');
+    assert((await highlighted()).join() === 'Goblet squat', 'an out-of-order tick moved the highlight');
+    await ticks.nth(0).click();
+    await progressIs(page, '2 of 5 done');
+    assert((await highlighted()).join() === 'Kettlebell deadlift', 'the highlight did not advance');
+    await ticks.nth(0).click();
+    await progressIs(page, '1 of 5 done');
+    assert((await highlighted()).join() === 'Goblet squat', 'the highlight did not move back');
+  } finally {
+    await context.close();
+  }
+});
+
 check('Today: all ticked → How did it feel? → done for today, Engine tomorrow (build 004)', async (ctx) => {
   const { context, page } = await open(ctx, ctx.base);
   assert(!(await page.isVisible('#feel-card')), 'the feel question showed too early');
@@ -415,11 +439,13 @@ check('Today: all ticked → How did it feel? → done for today, Engine tomorro
   const message = await page.textContent('#today-message');
   const next = await page.textContent('#today-next');
   const listShowing = await page.isVisible('#today-list');
+  const summary = await page.textContent('#today-completion');
   await context.close();
-  assert(title === 'Strength A done', 'title: ' + title);
+  assert(title === 'Session complete', 'title: ' + title);
   assert(/about right/.test(message), 'message: ' + message);
   assert(next === 'Tomorrow: Engine – BikeErg intervals', 'next: ' + next);
   assert(!listShowing, 'exercises still showing');
+  assert(summary === 'Strength A · 5 of 5 done', 'completion summary: ' + summary);
 });
 
 check('Today: Finished early asks how it felt too (build 004)', async (ctx) => {
@@ -1045,7 +1071,7 @@ check(
     await context.close();
     await full.close();
     assert(
-      JSON.stringify(shown[0]) === JSON.stringify(['On your marks…', 'Strength A – Legs, hips & bone.', 'morning']),
+      JSON.stringify(shown[0]) === JSON.stringify(['Baseline', 'Strength A – Legs, hips & bone.', 'morning']),
       'shown: ' + JSON.stringify(shown),
     );
   },

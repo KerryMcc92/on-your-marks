@@ -1,6 +1,4 @@
-/* On Your Marks – the app's styles. The athletics-track look: track red, painted lane lines, condensed numbers.
-   Colours (all text pairs meet WCAG AA):
-     track red #B83A25 (white text on it 5.6:1), link red #A8341F, ink #1B1B1B, muted #5E574D on ground #F5F1EA. */
+/* Baseline – forest green, warm ivory and a brighter accent for workout progress. */
 
 @font-face {
   font-family: 'Barlow Condensed';
@@ -34,14 +32,17 @@
 }
 
 :root {
-  --track: #b83a25;
-  --link: #a8341f;
-  --ink: #1b1b1b;
-  --muted: #5e574d;
-  --ground: #f5f1ea;
+  --forest: #143c2c;
+  --sage: #e5ecdf;
+  --highlight: #edf1d5;
+  --progress: #e3eda9;
+  --link: #22513d;
+  --ink: #17251d;
+  --muted: #505b52;
+  --ground: #f8f5eb;
   --card: #ffffff;
-  --line: #e6dfd3;
-  --soft: #8a8276;
+  --line: #d9dcd0;
+  --soft: #6e796e;
   --display: 'Barlow Condensed', 'Arial Narrow', sans-serif;
 }
 
@@ -99,12 +100,10 @@ a:focus-visible {
   text-align: center;
 }
 
-/* The red track header, with painted lane lines. */
 /* Every screen's top leaves room for the iPhone's status bar: installed on the Home Screen, the app runs full-screen
    underneath it (build 006 – Today and the Plan sat under it once build 004 removed the preview banner). */
 .track-head {
-  background-color: var(--track);
-  background-image: repeating-linear-gradient(90deg, transparent 0 62px, rgba(255, 255, 255, 0.22) 62px 64px);
+  background-color: var(--forest);
   color: #ffffff;
   padding: calc(22px + env(safe-area-inset-top)) 24px 22px;
 }
@@ -114,12 +113,22 @@ a:focus-visible {
   align-items: center;
 }
 .brand {
-  font-family: var(--display);
-  font-weight: 800;
-  font-size: 18px;
-  letter-spacing: 3px;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  font-weight: 600;
+  font-size: 24px;
+  line-height: 1;
+  letter-spacing: -0.055em;
 }
-.brand-red {
+.brand::before {
+  content: '';
+  width: 30px;
+  height: 30px;
+  background: currentColor;
+  mask: url('/icons/baseline-mark.svg') center / contain no-repeat;
+}
+.brand-green {
   color: var(--link);
 }
 .date {
@@ -138,7 +147,7 @@ a:focus-visible {
   flex-shrink: 0;
   border-radius: 36px;
   background: #ffffff;
-  color: var(--track);
+  color: var(--forest);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -160,22 +169,88 @@ a:focus-visible {
   font-size: 40px;
   line-height: 1;
 }
-.progress {
-  margin-top: 20px;
-  height: 8px;
-  border-radius: 4px;
-  background: rgba(0, 0, 0, 0.22);
-  overflow: hidden;
+#screen-today .brand-row {
+  padding-bottom: 12px;
+  border-bottom: 1px solid rgb(248 245 235 / 42%);
 }
-.progress-fill {
-  height: 8px;
-  width: 0;
-  border-radius: 4px;
-  background: #ffffff;
-  transition: width 0.2s ease;
+#screen-today .day-row {
+  align-items: flex-start;
+  gap: 12px;
+  margin-top: 14px;
+}
+#screen-today .day-row > div:last-child {
+  min-width: 0;
+}
+#screen-today .lane-badge {
+  width: 36px;
+  height: 36px;
+  margin-top: 3px;
+  border-radius: 8px;
+  background: var(--sage);
+  font-family: inherit;
+  font-size: 21px;
+  font-weight: 600;
+}
+#screen-today .title {
+  margin-top: 5px;
+  font-family: inherit;
+  font-size: clamp(27px, 8vw, 39px);
+  font-weight: 600;
+  line-height: 1.05;
+  letter-spacing: -0.045em;
+  overflow-wrap: anywhere;
+}
+#screen-today .kicker {
+  letter-spacing: 0;
+  text-transform: none;
+}
+#screen-today.session-complete .lane-badge {
+  width: 49px;
+  height: 49px;
+  font-size: 32px;
+}
+.session-complete .track-head {
+  background-image:
+    linear-gradient(135deg, transparent 46%, rgb(227 237 169 / 72%) 48% 52%, transparent 54%),
+    linear-gradient(135deg, transparent 46%, rgb(227 237 169 / 44%) 48% 52%, transparent 54%);
+  background-position:
+    top calc(57px + env(safe-area-inset-top)) right 10px,
+    top calc(57px + env(safe-area-inset-top)) right 23px;
+  background-size: 22px 22px;
+  background-repeat: no-repeat;
+}
+.session-complete .day-row {
+  padding-inline-end: 28px;
+}
+.completion-detail {
+  margin: 7px 0 0;
+  font-size: 14px;
+  line-height: 1.35;
+}
+.progress-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 5px 10px;
+  margin-top: 16px;
+}
+.progress {
+  display: flex;
+  flex: 1 1 110px;
+  gap: 4px;
+}
+.progress-segment {
+  flex: 1;
+  min-width: 0;
+  height: 6px;
+  border-radius: 3px;
+  background: rgb(248 245 235 / 31%);
+}
+.progress-segment.is-done {
+  background: var(--progress);
 }
 .progress-text {
-  margin: 8px 0 0;
+  margin: 0;
   font-size: 13px;
   font-weight: 500;
 }
@@ -208,12 +283,10 @@ a:focus-visible {
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  gap: 0;
 }
 .exercise {
-  background: var(--card);
-  border: 1px solid var(--line);
-  border-radius: 14px;
+  border-bottom: 1px solid var(--line);
   padding: 0;
 }
 .exercise-tick {
@@ -233,7 +306,7 @@ a:focus-visible {
   width: 32px;
   height: 32px;
   flex-shrink: 0;
-  border-radius: 16px;
+  border-radius: 7px;
   border: 2px solid var(--soft);
   background: #ffffff;
   display: flex;
@@ -251,8 +324,8 @@ a:focus-visible {
   visibility: hidden;
 }
 .exercise-tick[aria-pressed='true'] .tick-circle {
-  background: var(--track);
-  border-color: var(--track);
+  background: var(--forest);
+  border-color: var(--forest);
 }
 .exercise-tick[aria-pressed='true'] .tick-circle svg {
   visibility: visible;
@@ -264,8 +337,41 @@ a:focus-visible {
 }
 .exercise-tick[aria-pressed='true'] .exercise-name {
   color: var(--muted);
-  text-decoration: line-through;
 }
+#today-warmup {
+  padding: 9px 12px;
+  border-radius: 7px;
+  background: var(--sage);
+  color: var(--ink);
+  line-height: 1.4;
+}
+.exercise-next {
+  background: var(--highlight);
+  border-radius: 9px;
+  box-shadow: inset 4px 0 var(--forest);
+}
+.next-exercise-label {
+  display: block;
+  margin-bottom: 2px;
+  color: var(--forest);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.055em;
+  text-transform: uppercase;
+}
+#today-actions {
+  margin-top: 0;
+}
+#today-actions .btn-outline {
+  flex: 0 1 auto;
+  padding: 0 10px;
+  border-color: transparent;
+  color: var(--link);
+}
+#btn-skip {
+  margin-inline-start: auto;
+}
+
 .exercise-detail {
   display: block;
   margin-top: 2px;
@@ -303,9 +409,6 @@ a:focus-visible {
   flex: 1;
   min-width: 0;
 }
-.exercise-tick[disabled] {
-  cursor: default;
-}
 .weight {
   display: flex;
   flex-direction: column;
@@ -322,7 +425,7 @@ a:focus-visible {
 .weight-input {
   width: 64px;
   height: 44px;
-  border: 1.5px solid #8a8276;
+  border: 1.5px solid #6e796e;
   border-radius: 10px;
   background: var(--ground);
   color: var(--ink);
@@ -344,13 +447,20 @@ a:focus-visible {
   font-size: 17px;
   line-height: 1.4;
 }
-/* Once finished (build 011): how it felt, what he did, and tomorrow. */
+/* The completed session groups its recap and tomorrow's plan below the result. */
+.session-complete .today-message {
+  padding: 0;
+  background: none;
+  border: 0;
+  font-size: 14px;
+  color: var(--muted);
+}
 .feel-pill {
   display: inline-block;
   margin-left: 6px;
   padding: 3px 10px;
   border-radius: 999px;
-  background: #f8e7e3;
+  background: #e5ecdf;
   color: var(--link);
   font-size: 12px;
   font-weight: 600;
@@ -359,11 +469,8 @@ a:focus-visible {
   vertical-align: 2px;
 }
 .recap {
-  margin-top: 14px;
-  padding: 14px 16px 4px;
-  border-radius: 14px;
-  background: var(--card);
-  border: 1px solid var(--line);
+  margin-top: 8px;
+  padding: 0 4px;
 }
 .recap-head,
 .next-card {
@@ -379,6 +486,12 @@ a:focus-visible {
   letter-spacing: 0.12em;
   text-transform: uppercase;
   color: var(--muted);
+}
+.recap-head .label {
+  color: var(--ink);
+  font-size: 21px;
+  letter-spacing: -0.025em;
+  text-transform: none;
 }
 .recap-head .muted {
   font-size: 14px;
@@ -400,7 +513,7 @@ a:focus-visible {
   width: 18px;
   height: 18px;
   fill: none;
-  stroke: var(--track);
+  stroke: var(--forest);
   stroke-width: 2.6;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -428,9 +541,9 @@ a:focus-visible {
   padding: 14px 16px;
   min-height: 48px;
   align-items: center;
-  border-radius: 14px;
-  background: var(--card);
-  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--sage);
+  border: 1px solid var(--link);
   color: var(--ink);
   text-align: left;
 }
@@ -444,7 +557,7 @@ a:focus-visible {
   height: 20px;
   flex-shrink: 0;
   fill: none;
-  stroke: var(--track);
+  stroke: var(--forest);
   stroke-width: 2.4;
   stroke-linecap: round;
   stroke-linejoin: round;
@@ -453,7 +566,7 @@ a:focus-visible {
   padding: 16px;
   border-radius: 14px;
   background: var(--card);
-  border: 2px solid var(--track);
+  border: 2px solid var(--forest);
 }
 .feel-title {
   margin: 0 0 12px;
@@ -476,8 +589,8 @@ a:focus-visible {
   font-weight: 600;
 }
 .btn-feel:active {
-  background: var(--track);
-  border-color: var(--track);
+  background: var(--forest);
+  border-color: var(--forest);
   color: #ffffff;
 }
 
@@ -504,7 +617,7 @@ a:focus-visible {
   min-height: 52px;
   border: none;
   border-radius: 12px;
-  background: var(--track);
+  background: var(--forest);
   color: #ffffff;
   font-size: 17px;
   font-weight: 600;
@@ -537,7 +650,7 @@ a:focus-visible {
 .setup-form input {
   height: 52px;
   padding: 0 14px;
-  border: 1.5px solid #8a8276;
+  border: 1.5px solid #6e796e;
   border-radius: 12px;
   background: #ffffff;
   color: var(--ink);
@@ -577,10 +690,10 @@ a:focus-visible {
   width: 28px;
   height: 6px;
   border-radius: 3px;
-  background: #d9d0c2;
+  background: #d5ddcf;
 }
 .pips span.on {
-  background: var(--track);
+  background: var(--forest);
 }
 .plan-body {
   padding: 4px 16px 8px;
@@ -617,18 +730,18 @@ a:focus-visible {
   text-align: left;
 }
 .session-row.current {
-  border: 2px solid var(--track);
+  border: 2px solid var(--forest);
 }
 .session-row.rest {
   background: transparent;
-  border: 1.5px dashed #b8ae9f;
+  border: 1.5px dashed #a6b0a4;
 }
 .session-badge {
   width: 44px;
   height: 44px;
   flex-shrink: 0;
   border-radius: 22px;
-  background: var(--track);
+  background: var(--forest);
   color: #ffffff;
   display: flex;
   align-items: center;
@@ -667,7 +780,7 @@ a:focus-visible {
   letter-spacing: 0.5px;
 }
 .tag-now {
-  background: var(--track);
+  background: var(--forest);
   color: #ffffff;
 }
 .tag-edited,
@@ -691,7 +804,7 @@ a:focus-visible {
   gap: 4px;
   padding: 3px;
   border-radius: 10px;
-  background: #efe9df;
+  background: #e8ede3;
 }
 .round-tabs button {
   flex: 1;
@@ -745,12 +858,12 @@ a:focus-visible {
 }
 .plan-item.dragging {
   z-index: 2;
-  border-color: var(--track);
+  border-color: var(--forest);
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.18);
 }
 .plan-item.dragging .drag-handle {
   cursor: grabbing;
-  color: var(--track);
+  color: var(--forest);
 }
 .plan-item-text {
   flex: 1;
@@ -793,7 +906,7 @@ a:focus-visible {
 .plan-form input[type='text'] {
   height: 48px;
   padding: 0 12px;
-  border: 1.5px solid #8a8276;
+  border: 1.5px solid #6e796e;
   border-radius: 10px;
   background: #ffffff;
   color: var(--ink);
@@ -824,7 +937,7 @@ a:focus-visible {
 .check-row input {
   width: 22px;
   height: 22px;
-  accent-color: var(--track);
+  accent-color: var(--forest);
 }
 .scope {
   margin: 4px 0;
@@ -870,7 +983,7 @@ a:focus-visible {
 .alert-row select {
   min-height: 44px;
   padding: 0 10px;
-  border: 1.5px solid #8a8276;
+  border: 1.5px solid #6e796e;
   border-radius: 10px;
   background: var(--ground);
   color: var(--ink);
@@ -935,6 +1048,7 @@ a:focus-visible {
 .tab[aria-current='page'] {
   color: var(--link);
   font-weight: 600;
+  box-shadow: inset 0 -3px var(--link);
 }
 
 .update-bar {

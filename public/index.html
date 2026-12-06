@@ -3,14 +3,14 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="oym-build" content="012" />
-    <meta name="theme-color" content="#B83A25" />
+    <meta name="oym-build" content="013" />
+    <meta name="theme-color" content="#143C2C" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-    <meta name="apple-mobile-web-app-title" content="On Your Marks" />
+    <meta name="apple-mobile-web-app-title" content="Baseline" />
     <meta name="robots" content="noindex, nofollow" />
-    <title>On Your Marks</title>
+    <title>Baseline</title>
     <link rel="manifest" href="/manifest.json" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <link rel="icon" href="/icons/icon-192.png" />
@@ -22,7 +22,7 @@
     <div class="app">
       <section class="screen" id="screen-signin" aria-labelledby="signin-title" hidden>
         <header class="track-head signin-head">
-          <span class="brand">ON YOUR MARKS</span>
+          <span class="brand">baseline</span>
           <h1 class="title" id="signin-title">Get set</h1>
           <p class="signin-lead">Sign in with Face ID to see today's workout.</p>
         </header>
@@ -51,7 +51,7 @@
       <section class="screen" id="screen-today" aria-labelledby="today-title" hidden>
         <header class="track-head">
           <div class="brand-row">
-            <span class="brand">ON YOUR MARKS</span>
+            <span class="brand">baseline</span>
             <span class="date" id="today-date"></span>
           </div>
           <div class="day-row">
@@ -59,20 +59,21 @@
             <div>
               <p class="kicker" id="today-kicker"></p>
               <h1 class="title" id="today-title"></h1>
+              <p class="completion-detail" id="today-completion" hidden></p>
             </div>
           </div>
-          <div
-            class="progress"
-            id="today-progress"
-            role="progressbar"
-            aria-label="Exercises done"
-            aria-valuemin="0"
-            aria-valuemax="0"
-            aria-valuenow="0"
-          >
-            <div class="progress-fill" id="today-progress-fill"></div>
+          <div class="progress-row" id="today-progress-row" hidden>
+            <div
+              class="progress"
+              id="today-progress"
+              role="progressbar"
+              aria-label="Exercises done"
+              aria-valuemin="0"
+              aria-valuemax="0"
+              aria-valuenow="0"
+            ></div>
+            <p class="progress-text" id="today-progress-text" aria-live="polite"></p>
           </div>
-          <p class="progress-text" id="today-progress-text" aria-live="polite"></p>
         </header>
 
         <div class="today-body">
@@ -114,7 +115,7 @@
 
       <section class="screen" id="screen-plan" aria-labelledby="plan-title" hidden>
         <header class="plain-head">
-          <span class="brand brand-red">ON YOUR MARKS</span>
+          <span class="brand brand-green">baseline</span>
           <h1 class="title" id="plan-title">Your cycle</h1>
           <div class="plan-where-row">
             <p class="plan-where" id="plan-where"></p>
@@ -197,7 +198,7 @@
 
       <section class="screen" id="screen-alerts" aria-labelledby="alerts-title" hidden>
         <header class="plain-head">
-          <span class="brand brand-red">ON YOUR MARKS</span>
+          <span class="brand brand-green">baseline</span>
           <h1 class="title" id="alerts-title">Alerts</h1>
           <p class="muted">
             A heads-up each morning, and a nudge in the evening if the day's session is still waiting.
@@ -210,7 +211,7 @@
             <ol class="home-guide" id="alerts-home-guide" hidden>
               <li>In Safari, tap Share (the square with an arrow).</li>
               <li>Choose Add to Home Screen, then Add.</li>
-              <li>Open On Your Marks from your Home Screen and come back to Alerts.</li>
+              <li>Open Baseline from your Home Screen and come back to Alerts.</li>
             </ol>
             <button type="button" class="btn-primary" id="btn-alerts-on" hidden>Turn on alerts</button>
             <button type="button" class="btn-outline btn-wide" id="btn-alerts-off" hidden>
@@ -278,7 +279,7 @@
         <span>A new version is ready.</span>
         <button type="button" id="update-refresh">Refresh</button>
       </div>
-      <p class="build-stamp">Build <span id="build-stamp">012</span></p>
+      <p class="build-stamp">Build <span id="build-stamp">013</span></p>
     </div>
   </body>
 </html>

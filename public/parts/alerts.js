@@ -83,8 +83,8 @@ function showPhone(state) {
   const words = {
     on: 'Alerts are on for this phone.',
     off: 'Alerts are off on this phone.',
-    home: 'To get alerts on an iPhone, On Your Marks needs to be on your Home Screen first:',
-    blocked: 'Alerts are blocked for On Your Marks. Turn them on in your phone’s Settings, then come back here.',
+    home: 'To get alerts on an iPhone, Baseline needs to be on your Home Screen first:',
+    blocked: 'Alerts are blocked for Baseline. Turn them on in your phone’s Settings, then come back here.',
     unsupported: 'This browser can’t show alerts.',
   };
   byId('alerts-phone-status').textContent = words[state];

@@ -1,4 +1,4 @@
-# On Your Marks
+# Baseline
 
 Mark's exercise app. It tells him each day what to do, from a rotating six-day cycle of workouts (strength, BikeErg intervals, walking, balance), with new exercises each round. He ticks things off, and it reminds him on his iPhone.
 

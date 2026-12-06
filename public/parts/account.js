@@ -36,7 +36,7 @@ const SAY = {
   'passkey-not-recognised': "This phone isn't set up yet. Ask Kerry for a setup code.",
   'try-again': 'That took a little too long. Try again.',
   cancelled: 'Cancelled – tap again when you’re ready.',
-  'no-passkeys': 'Face ID can’t be used here. Open On Your Marks from your Home Screen.',
+  'no-passkeys': 'Face ID can’t be used here. Open Baseline from your Home Screen.',
   'no-signal': 'No signal – try again in a moment.',
   'not-ready': 'The app isn’t quite ready yet. Try again later.',
   unknown: 'Something went wrong. Try again.',
