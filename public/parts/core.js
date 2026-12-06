@@ -3,7 +3,7 @@
    Screens are built with el(), which sets text with textContent – never innerHTML – so nothing that comes from
    the database or from Mark's typing can ever be read by the browser as code. */
 
-export const BUILD = '004';
+export const BUILD = '005';
 
 /**
  * Makes an element. attrs: plain attributes (strings), plus `text` for its words and `on` for event handlers.
@@ -42,4 +42,15 @@ export function svg(viewBox, shapes) {
 /** Today's date as people say it in the UK, e.g. "Sun 6 Dec". */
 export function shortDate(date = new Date()) {
   return date.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+}
+
+/** An exercise in words: "3 × 10", "2 × 30 s each side", "8–10 min · easy, building". */
+export function detailOf(item) {
+  const amount = item.reps || item.duration;
+  let text = '';
+  if (item.sets && amount) text = `${item.sets} × ${amount}`;
+  else if (amount) text = amount;
+  else if (item.sets) text = `${item.sets} sets`;
+  if (item.note) text = text ? `${text} · ${item.note}` : item.note;
+  return text;
 }

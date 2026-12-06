@@ -342,6 +342,16 @@ async function mark(db) {
   return (sql, params = []) => worker(db, sql, [TOKEN, ...params]);
 }
 
+/** Ticks (or weighs) the nth exercise (1-based) of today's session, by its id. */
+async function tickNth(as, n, done) {
+  const t = await as('select api.today($1) as v');
+  return as('select api.tick($1, $2::uuid, $3) as v', [t.items[n - 1].id, done]);
+}
+async function weighNth(as, n, kg) {
+  const t = await as('select api.today($1) as v');
+  return as('select api.set_weight($1, $2::uuid, $3) as v', [t.items[n - 1].id, kg]);
+}
+
 /** A day goes by: everything dated is moved one day into the past. */
 async function aDayPasses(db, days = 1) {
   await db.query('update app.progress set available_from = available_from - $1::int', [days]);
@@ -372,16 +382,16 @@ test('Today starts at Strength A, Round 1, with weight boxes on the kettlebell e
 test('ticking and unticking is kept; a weight is kept, and cleared (build 004)', async () => {
   const db = await buildDb();
   const as = await mark(db);
-  await as('select api.tick($1, 2::smallint, true) as v');
-  let t = await as('select api.set_weight($1, 1::smallint, 16) as v');
+  await tickNth(as, 2, true);
+  let t = await weighNth(as, 1, 16);
   assert.deepEqual(
     t.items.map((i) => i.done),
     [false, true, false, false, false],
   );
   assert.equal(Number(t.items[0].weightKg), 16);
-  t = await as('select api.tick($1, 2::smallint, false) as v');
+  t = await tickNth(as, 2, false);
   assert.equal(t.items[1].done, false);
-  t = await as('select api.set_weight($1, 1::smallint, null) as v');
+  t = await weighNth(as, 1, null);
   assert.equal(t.items[0].weightKg, null);
 });
 
@@ -389,23 +399,26 @@ test('a weight must be sensible, and only on a kettlebell exercise (build 004)',
   const db = await buildDb();
   const as = await mark(db);
   for (const kg of [0, -5, 301]) {
-    await assert.rejects(as('select api.set_weight($1, 1::smallint, $2) as v', [kg]), /out of range/);
+    await assert.rejects(weighNth(as, 1, kg), /out of range/);
   }
-  await assert.rejects(as('select api.set_weight($1, 3::smallint, 10) as v'), /no such exercise/); // lunges
-  await assert.rejects(as('select api.tick($1, 9::smallint, true) as v'), /no such exercise/);
+  await assert.rejects(weighNth(as, 3, 10), /no weight for this exercise/); // lunges
+  await assert.rejects(
+    as('select api.tick($1, $2::uuid, true) as v', ['00000000-0000-4000-8000-000000000000']),
+    /no such exercise/,
+  );
 });
 
 test('Finished, with how it felt: done for today; the next session appears tomorrow (build 004)', async () => {
   const db = await buildDb();
   const as = await mark(db);
-  await as('select api.tick($1, 1::smallint, true) as v');
+  await tickNth(as, 1, true);
   await assert.rejects(as('select api.finish($1, $2) as v', ['brilliant']), /easy, right or hard/);
   let t = await as('select api.finish($1, $2) as v', ['right']);
   assert.equal(t.state, 'done');
   assert.deepEqual(t.last, { name: 'Strength A', outcome: 'done', feel: 'right' });
   assert.equal(t.session.name, 'Engine', 'tomorrow');
   // nothing more to tick today
-  await assert.rejects(as('select api.tick($1, 1::smallint, true) as v'), /nothing to do today/);
+  await assert.rejects(tickNth(as, 1, true), /nothing to do today/);
   await aDayPasses(db);
   t = await as('select api.today($1) as v');
   assert.equal(t.state, 'ready');
@@ -427,7 +440,7 @@ test('finishing early is allowed (build 004)', async () => {
 test('a missed day changes nothing: the same session waits, ticks kept (build 004)', async () => {
   const db = await buildDb();
   const as = await mark(db);
-  await as('select api.tick($1, 1::smallint, true) as v');
+  await tickNth(as, 1, true);
   await aDayPasses(db, 3);
   const t = await as('select api.today($1) as v');
   assert.equal(t.state, 'ready');
@@ -438,10 +451,10 @@ test('a missed day changes nothing: the same session waits, ticks kept (build 00
 test('Do it tomorrow keeps his place and his ticks; Do it today undoes it (build 004)', async () => {
   const db = await buildDb();
   const as = await mark(db);
-  await as('select api.tick($1, 1::smallint, true) as v');
+  await tickNth(as, 1, true);
   let t = await as('select api.move_to_tomorrow($1) as v');
   assert.equal(t.state, 'moved');
-  await assert.rejects(as('select api.tick($1, 2::smallint, true) as v'), /nothing to do today/);
+  await assert.rejects(tickNth(as, 2, true), /nothing to do today/);
   t = await as('select api.do_it_today($1) as v');
   assert.equal(t.state, 'ready');
   await as('select api.move_to_tomorrow($1) as v');
@@ -499,7 +512,7 @@ test('after round 4 comes round 1 again, one lap on (build 004)', async () => {
 test('last time’s weight is offered when an exercise comes round again (build 004)', async () => {
   const db = await buildDb();
   const as = await mark(db);
-  await as('select api.set_weight($1, 1::smallint, 16) as v'); // goblet squat, round 1
+  await weighNth(as, 1, 16); // goblet squat, round 1
   await as('select api.finish($1, $2) as v', ['easy']);
   await aDayPasses(db);
   await db.query('update app.progress set round = 4, position = 1'); // goblet squat again in round 4
@@ -525,4 +538,205 @@ test('Today needs a live session; the Worker’s login can’t touch the Today t
     assert.equal(r.ok, false, 'allowed: ' + sql);
     assert.equal(r.code, '42501', sql + ' failed for another reason: ' + r.message);
   }
+});
+
+/* ---------- build 005: Mark's own plan ---------- */
+
+const planSession = (as, pos, rnd) => as('select api.plan_session($1, $2::smallint, $3::smallint) as v', [pos, rnd]);
+const planSave = (as, item, pos, rnd, fields, scope) =>
+  as('select api.plan_save($1, $2::uuid, $3::smallint, $4::smallint, $5::jsonb, $6) as v', [
+    item,
+    pos,
+    rnd,
+    fields,
+    scope,
+  ]);
+const summary = (s) => s.items.map((i) => `${i.name}:${i.status}:${i.sets ?? ''}`);
+
+test('Mark’s plan starts as the starting plan, unchanged (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const plan = await as('select api.plan($1) as v');
+  assert.deepEqual(
+    plan.sessions.map((s) => [s.name, s.changed]),
+    [
+      ['Strength A', false],
+      ['Engine', false],
+      ['Walk', false],
+      ['Strength B', false],
+      ['Steady + Balance', false],
+      ['Rest', false],
+    ],
+  );
+  const s = await planSession(as, 1, 1);
+  assert.equal(s.items.length, 5);
+  assert.ok(s.items.every((i) => i.status === 'starting'));
+});
+
+test('an edit for this round changes that round only, and shows as edited (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const s = await planSession(as, 1, 1);
+  const after = await planSave(as, s.items[0].id, 1, 1, { name: 'Goblet squat', sets: '4', reps: '8' }, 'round');
+  assert.equal(summary(after)[0], 'Goblet squat:edited:4');
+  assert.equal(summary(await planSession(as, 1, 4))[0], 'Goblet squat:starting:2', 'round 4 changed too');
+  assert.equal((await as('select api.plan($1) as v')).sessions[0].changed, true);
+  // Today follows the plan
+  const t = await as('select api.today($1) as v');
+  assert.equal(t.items[0].sets, 4);
+  assert.equal(t.items[0].reps, '8');
+});
+
+test('an edit for every round changes only what changed, wherever it appears (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const s = await planSession(as, 1, 1);
+  // a note for goblet squats everywhere; sets left as they were
+  await planSave(
+    as,
+    s.items[0].id,
+    1,
+    1,
+    { name: 'Goblet squat', sets: '3', reps: '10', note: 'heels down', weighted: true },
+    'all',
+  );
+  const r4 = await planSession(as, 1, 4);
+  assert.equal(r4.items[0].note, 'heels down');
+  assert.equal(r4.items[0].sets, 2, 'round 4 should stay lighter');
+  assert.equal((await planSession(as, 1, 2)).items[0].note, null, 'round 2 has no goblet squats to change');
+});
+
+test('adding: to this round, or to all four rounds, at the end (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const one = await planSave(as, null, 1, 2, { name: 'Calf raises', sets: '2', reps: '15' }, 'round');
+  assert.deepEqual(summary(one).at(-1), 'Calf raises:added:2');
+  assert.equal((await planSession(as, 1, 1)).items.length, 5);
+  await planSave(as, null, 4, 1, { name: 'Dead hang', duration: '20 s' }, 'all');
+  for (const r of [1, 2, 3, 4]) {
+    assert.equal((await planSession(as, 4, r)).items.at(-1).name, 'Dead hang', 'round ' + r);
+  }
+});
+
+test('removing: this round, or every round; history keeps the exercise (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await tickNth(as, 4, true); // pogo hops ticked today
+  const s = await planSession(as, 1, 1);
+  const pogo = s.items[3];
+  const after = await as('select api.plan_remove($1, $2::uuid, $3) as v', [pogo.id, 'all']);
+  assert.ok(!after.items.some((i) => i.name === 'Pogo hops'));
+  assert.ok(!(await planSession(as, 1, 4)).items.some((i) => i.name === 'Pogo hops'), 'round 4 still has pogo hops');
+  const logged = (await db.query("select count(*)::int as n from app.item_log where name = 'Pogo hops'")).rows[0].n;
+  assert.equal(logged, 1, 'the tick was lost');
+  assert.equal((await as('select api.today($1) as v')).items.length, 4);
+});
+
+test('moving up and down; ticks stay on the right exercise (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await tickNth(as, 2, true); // kettlebell deadlift
+  let s = await planSession(as, 1, 1);
+  s = await as('select api.plan_move($1, $2::uuid, $3::smallint) as v', [s.items[1].id, -1]);
+  assert.deepEqual(
+    s.items.slice(0, 2).map((i) => i.name),
+    ['Kettlebell deadlift', 'Goblet squat'],
+  );
+  s = await as('select api.plan_move($1, $2::uuid, $3::smallint) as v', [s.items[0].id, -1]); // already first
+  assert.equal(s.items[0].name, 'Kettlebell deadlift');
+  const t = await as('select api.today($1) as v');
+  assert.equal(t.items[0].name, 'Kettlebell deadlift');
+  assert.equal(t.items[0].done, true);
+  assert.equal(t.items[1].done, false);
+  assert.equal((await as('select api.plan($1) as v')).sessions[0].changed, true, 'a move counts as a change');
+});
+
+test('restoring a session, and the whole plan, brings the starting plan back (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const s = await planSession(as, 1, 1);
+  await planSave(as, s.items[0].id, 1, 1, { name: 'Box squat', sets: '3', reps: '10' }, 'round');
+  await planSave(as, null, 4, 1, { name: 'Dead hang', duration: '20 s' }, 'all');
+  const back = await as('select api.plan_restore($1, $2::smallint, $3::smallint) as v', [1, 1]);
+  assert.equal(back.changed, false);
+  assert.equal(back.items[0].name, 'Goblet squat');
+  assert.equal((await as('select api.plan($1) as v')).sessions[3].changed, true, 'Strength B was restored too');
+  const all = await as('select api.plan_restore($1, null, null) as v');
+  assert.ok(all.sessions.every((x) => !x.changed));
+  assert.equal((await planSession(as, 4, 1)).items.length, 5);
+  const removed = (await db.query('select count(*)::int as n from app.plan_item where removed_at is not null')).rows[0]
+    .n;
+  assert.ok(removed > 0, 'old exercises were deleted, not kept for history');
+  assert.equal((await db.query('select count(*)::int as n from app.item_template')).rows[0].n, 69);
+});
+
+test('the plan refuses nonsense: no name, silly sets, too long, rest days, 21 exercises (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const s = await planSession(as, 1, 1);
+  for (const [fields, why] of [
+    [{ name: '' }, /needs a name/],
+    [{ name: 'Squat', sets: 'lots' }, /must be a number/],
+    [{ name: 'Squat', sets: '50' }, /won't fit/],
+    [{ name: 'x'.repeat(61) }, /won't fit/],
+    [{ name: 'Squat', note: 'y'.repeat(121) }, /won't fit/],
+  ]) {
+    await assert.rejects(planSave(as, s.items[0].id, 1, 1, fields, 'round'), why, JSON.stringify(fields));
+  }
+  await assert.rejects(planSave(as, null, 6, 1, { name: 'Stretch' }, 'round'), /rest days/);
+  await assert.rejects(planSave(as, null, 1, 5, { name: 'Stretch' }, 'round'), /no such round/);
+  await assert.rejects(planSave(as, null, 1, 1, { name: 'Stretch' }, 'sometimes'), /scope/);
+  for (let i = 0; i < 15; i++) await planSave(as, null, 1, 1, { name: 'Extra ' + i }, 'round');
+  await assert.rejects(planSave(as, null, 1, 1, { name: 'One too many' }, 'round'), /twenty/);
+});
+
+test('reps without sets means one set (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const s = await planSave(as, null, 1, 1, { name: 'Squat hold', reps: '1 long one' }, 'round');
+  assert.equal(s.items.at(-1).sets, 1);
+});
+
+test('only Mark’s own plan: another person’s exercise is refused (build 005)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await as('select api.today($1) as v');
+  const other = (await db.query("insert into app.person (display_name) values ('Someone') returning id")).rows[0].id;
+  await db.query('select private.ensure_plan($1)', [other]);
+  const theirs = (await db.query('select id from app.plan_item where person_id = $1 limit 1', [other])).rows[0].id;
+  await assert.rejects(as('select api.plan_remove($1, $2::uuid, $3) as v', [theirs, 'round']), /no such exercise/);
+  await assert.rejects(as('select api.tick($1, $2::uuid, true) as v', [theirs]), /no such exercise/);
+  await assert.rejects(planSave(as, theirs, 1, 1, { name: 'Mine now' }, 'round'), /no such exercise/);
+});
+
+test('the Worker’s login can’t touch the plan table or the copy functions (build 005)', async () => {
+  const db = await buildDb();
+  await mark(db);
+  for (const sql of [
+    'select * from app.plan_item',
+    'delete from app.plan_item',
+    'select private.copy_starting_plan(gen_random_uuid())',
+    'select private.ensure_plan(gen_random_uuid())',
+  ]) {
+    const r = await asWorker(db, sql);
+    assert.equal(r.ok, false, 'allowed: ' + sql);
+    assert.equal(r.code, '42501', sql + ' failed for another reason: ' + r.message);
+  }
+});
+
+test('migration 005 points existing ticks at plan exercises (build 005)', async () => {
+  // a database at migration 004 with a tick on it, then 005
+  const db = await buildDb('004_today.sql');
+  await db.query('select private.new_setup_code()');
+  await db.query(
+    "insert into private.session (token_hash, person_id) select sha256(convert_to($1, 'UTF8')), id from app.person",
+    [TOKEN],
+  );
+  await worker(db, 'select api.tick($1, 2::smallint, true) as v', [TOKEN]);
+  const fs = await import('node:fs');
+  const path = await import('node:path');
+  await db.exec(fs.readFileSync(path.join(ROOT, 'db', 'migrations', '005_plan.sql'), 'utf8'));
+  const t = await worker(db, 'select api.today($1) as v', [TOKEN]);
+  assert.equal(t.items[1].name, 'Kettlebell deadlift');
+  assert.equal(t.items[1].done, true);
 });

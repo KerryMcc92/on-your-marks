@@ -2,6 +2,7 @@
 
 import { BUILD } from './parts/core.js';
 import { forgetToday, loadToday, setUpToday } from './parts/today.js';
+import { loadPlan, setUpPlan } from './parts/plan.js';
 import { checkSignedIn, setUpSignIn, signInMessage, signOut } from './parts/account.js';
 
 const SCREENS = ['signin', 'today', 'plan', 'alerts'];
@@ -31,7 +32,12 @@ function showScreen(name) {
 
 function setUpTabs() {
   for (const tab of document.querySelectorAll('.tab')) {
-    tab.addEventListener('click', () => showScreen(tab.dataset.screen));
+    tab.addEventListener('click', () => {
+      showScreen(tab.dataset.screen);
+      // each tab shows the latest: a change on the Plan shows on Today, and the other way round
+      if (tab.dataset.screen === 'today') loadToday();
+      if (tab.dataset.screen === 'plan') loadPlan();
+    });
   }
 }
 
@@ -75,6 +81,7 @@ function setUpOfflineCopy() {
 document.getElementById('build-stamp').textContent = BUILD;
 setUpTabs();
 setUpToday(showSignIn);
+setUpPlan(showSignIn);
 setUpSignIn(showApp);
 document.getElementById('btn-signout').addEventListener('click', () => {
   forgetToday();

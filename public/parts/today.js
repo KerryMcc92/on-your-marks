@@ -6,7 +6,7 @@
    (easy / about right / hard) and opens by itself once everything is ticked; kettlebell exercises have a weight box
    filled in with last time's weight. */
 
-import { el, svg } from './core.js';
+import { detailOf, el, svg } from './core.js';
 
 const byId = (id) => document.getElementById(id);
 const SAVED = 'oym-today';
@@ -17,17 +17,6 @@ let whenSignedOut = () => {};
 /* ---------- words ---------- */
 
 const FEEL_WORDS = { easy: 'felt easy', right: 'felt about right', hard: 'felt hard' };
-
-/** "3 × 10", "2 × 30 s each side", "8–10 min · easy, building". */
-export function detailOf(item) {
-  const amount = item.reps || item.duration;
-  let text = '';
-  if (item.sets && amount) text = `${item.sets} × ${amount}`;
-  else if (amount) text = amount;
-  else if (item.sets) text = `${item.sets} sets`;
-  if (item.note) text = text ? `${text} · ${item.note}` : item.note;
-  return text;
-}
 
 function dateWords(isoDate) {
   const [y, m, d] = isoDate.split('-').map(Number);
@@ -101,14 +90,14 @@ async function change(path, body) {
 
 /* ---------- drawing ---------- */
 
-function exerciseRow(item, ready) {
+function exerciseRow(item, index, ready) {
   const tick = el(
     'button',
     {
       type: 'button',
       class: 'exercise-tick',
       'aria-pressed': String(item.done),
-      'data-sort': String(item.sort),
+      'data-item': item.id,
       disabled: !ready,
       on: { click: () => tickItem(item) },
     },
@@ -122,7 +111,7 @@ function exerciseRow(item, ready) {
   );
   const parts = [tick];
   if (item.weighted && ready) {
-    const id = `weight-${item.sort}`;
+    const id = `weight-${index + 1}`;
     const shown = item.weightKg ?? item.lastWeightKg;
     const input = el('input', {
       id,
@@ -134,7 +123,7 @@ function exerciseRow(item, ready) {
       step: '0.5',
       placeholder: '–',
       value: shown === null || shown === undefined ? '' : String(Number(shown)),
-      'data-sort': String(item.sort),
+      'data-item': item.id,
       on: { change: (e) => saveWeight(item, e.target.value) },
     });
     parts.push(
@@ -185,7 +174,7 @@ function show(t) {
 
   byId('today-warmup').textContent = ready && t.session.warmup ? t.session.warmup : '';
   byId('today-warmup').hidden = !(ready && t.session.warmup);
-  byId('today-list').replaceChildren(...(ready ? items.map((i) => exerciseRow(i, ready)) : []));
+  byId('today-list').replaceChildren(...(ready ? items.map((item, index) => exerciseRow(item, index, ready)) : []));
   byId('today-list').hidden = !ready;
 
   // the message for rest, done and moved days
@@ -224,10 +213,10 @@ let feelAsked = false;
 
 async function tickItem(item) {
   const doneNow = !item.done;
-  await change('/api/today/tick', { sort: item.sort, done: doneNow });
+  await change('/api/today/tick', { item: item.id, done: doneNow });
   // Ticked a kettlebell exercise without touching its box: the weight shown (last time's) is the one he used.
   if (doneNow && item.weighted && item.weightKg == null && item.lastWeightKg != null) {
-    await change('/api/today/weight', { sort: item.sort, weightKg: Number(item.lastWeightKg) });
+    await change('/api/today/weight', { item: item.id, weightKg: Number(item.lastWeightKg) });
   }
 }
 
@@ -238,7 +227,7 @@ async function saveWeight(item, value) {
     say('That weight doesn’t look right – use kilos, like 16.');
     return;
   }
-  await change('/api/today/weight', { sort: item.sort, weightKg: kg });
+  await change('/api/today/weight', { item: item.id, weightKg: kg });
 }
 
 /** Loads today's session. Offline: shows the last one saved on this phone, and says so. */

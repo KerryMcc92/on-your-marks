@@ -210,17 +210,23 @@ test('Today passes the session and the tap to the database, exactly (build 004)'
   const seen = fakeDatabase([{ v: { state: 'ready' } }]);
   const post = (path, body) =>
     worker.fetch(new Request(APP + path, { method: 'POST', headers: signedIn, body: JSON.stringify(body) }), signinEnv);
-  await post('/api/today/tick', { sort: 2, done: true });
-  await post('/api/today/weight', { sort: 1, weightKg: 16 });
-  await post('/api/today/weight', { sort: 1, weightKg: null });
+  await post('/api/today/tick', { item: '11111111-2222-4333-8444-555555555555', done: true });
+  await post('/api/today/weight', { item: '11111111-2222-4333-8444-555555555555', weightKg: 16 });
+  await post('/api/today/weight', { item: '11111111-2222-4333-8444-555555555555', weightKg: null });
   await post('/api/today/finish', { feel: 'right' });
   await post('/api/today/tomorrow', {});
   assert.deepEqual(
     seen.queries.map((q) => [q.text, q.params]),
     [
-      ['select api.tick($1, $2::smallint, $3) as v', ['t'.repeat(43), 2, true]],
-      ['select api.set_weight($1, $2::smallint, $3::numeric) as v', ['t'.repeat(43), 1, 16]],
-      ['select api.set_weight($1, $2::smallint, $3::numeric) as v', ['t'.repeat(43), 1, null]],
+      ['select api.tick($1, $2::uuid, $3) as v', ['t'.repeat(43), '11111111-2222-4333-8444-555555555555', true]],
+      [
+        'select api.set_weight($1, $2::uuid, $3::numeric) as v',
+        ['t'.repeat(43), '11111111-2222-4333-8444-555555555555', 16],
+      ],
+      [
+        'select api.set_weight($1, $2::uuid, $3::numeric) as v',
+        ['t'.repeat(43), '11111111-2222-4333-8444-555555555555', null],
+      ],
       ['select api.finish($1, $2) as v', ['t'.repeat(43), 'right']],
       ['select api.move_to_tomorrow($1) as v', ['t'.repeat(43)]],
     ],
@@ -230,10 +236,10 @@ test('Today passes the session and the tap to the database, exactly (build 004)'
 test('Today refuses odd taps before reaching the database (build 004)', async () => {
   const seen = fakeDatabase([{ v: {} }]);
   for (const [path, body] of [
-    ['/api/today/tick', { sort: '2', done: true }],
-    ['/api/today/tick', { sort: 2, done: 'yes' }],
-    ['/api/today/tick', { sort: 99, done: true }],
-    ['/api/today/weight', { sort: 1, weightKg: '16' }],
+    ['/api/today/tick', { item: 2, done: true }],
+    ['/api/today/tick', { item: '11111111-2222-4333-8444-555555555555', done: 'yes' }],
+    ['/api/today/tick', { item: "x'; drop table app.plan_item; --", done: true }],
+    ['/api/today/weight', { item: '11111111-2222-4333-8444-555555555555', weightKg: '16' }],
     ['/api/today/finish', { feel: 'brilliant' }],
   ]) {
     const answer = await worker.fetch(
@@ -253,4 +259,74 @@ test('“Not now” from the database (e.g. ticking on a rest day) is a 409, wit
   );
   assert.equal(answer.status, 409);
   assert.deepEqual(await answer.json(), { error: 'not-now' });
+});
+
+/* ---------- build 005: the Plan ---------- */
+
+test('the Plan needs Mark’s session and the app’s own page (build 005)', async () => {
+  const seen = fakeDatabase([{ v: {} }]);
+  const noCookie = await worker.fetch(
+    new Request(APP + '/api/plan', { method: 'POST', headers: { Origin: APP }, body: '{}' }),
+    signinEnv,
+  );
+  assert.equal(noCookie.status, 401);
+  const elsewhere = await worker.fetch(
+    new Request(APP + '/api/plan', {
+      method: 'POST',
+      headers: { Origin: 'https://evil.example', Cookie: signedIn.Cookie },
+      body: '{}',
+    }),
+    signinEnv,
+  );
+  assert.equal(elsewhere.status, 403);
+  assert.equal(seen.queries.length, 0);
+});
+
+test('the Plan passes only the known fields, as text, to the database (build 005)', async () => {
+  const seen = fakeDatabase([{ v: { items: [] } }]);
+  const answer = await worker.fetch(
+    new Request(APP + '/api/plan/save', {
+      method: 'POST',
+      headers: signedIn,
+      body: JSON.stringify({
+        item: null,
+        position: 1,
+        round: 2,
+        scope: 'all',
+        fields: { name: 'Calf raises', sets: 2, reps: '15', weighted: false, sneaky: 'drop table' },
+      }),
+    }),
+    signinEnv,
+  );
+  assert.equal(answer.status, 200);
+  const [token, item, position, round, fields, scope] = seen.queries[0].params;
+  assert.deepEqual([token, item, position, round, scope], ['t'.repeat(43), null, 1, 2, 'all']);
+  assert.deepEqual(JSON.parse(fields), {
+    name: 'Calf raises',
+    sets: '2',
+    reps: '15',
+    duration: '',
+    note: '',
+    weighted: false,
+  });
+});
+
+test('the Plan refuses odd requests before the database (build 005)', async () => {
+  const seen = fakeDatabase([{ v: {} }]);
+  for (const [path, body] of [
+    ['/api/plan/session', { position: 7, round: 1 }],
+    ['/api/plan/session', { position: 1, round: 5 }],
+    ['/api/plan/save', { item: null, position: 1, round: 1, scope: 'sometimes', fields: { name: 'x' } }],
+    ['/api/plan/save', { item: null, position: 1, round: 1, scope: 'round', fields: 'x' }],
+    ['/api/plan/save', { item: null, position: 1, round: 1, scope: 'round', fields: { name: 'x'.repeat(500) } }],
+    ['/api/plan/move', { item: '11111111-2222-4333-8444-555555555555', step: 2 }],
+    ['/api/plan/remove', { item: 'nope', scope: 'round' }],
+  ]) {
+    const answer = await worker.fetch(
+      new Request(APP + path, { method: 'POST', headers: signedIn, body: JSON.stringify(body) }),
+      signinEnv,
+    );
+    assert.equal(answer.status, 400, path + ' ' + JSON.stringify(body));
+  }
+  assert.equal(seen.queries.length, 0);
 });

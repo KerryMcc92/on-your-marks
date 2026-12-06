@@ -21,6 +21,15 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 005 – the Plan: Mark's own plan, which he can change (6 Dec 2026)
+
+- Kerry: "Build it", on this approach (set out before building): Mark edits **his own copy** of the plan, so the starting plan is never touched and **Restore** always works – one session or the whole plan; **"Every round"** changes that exercise wherever it appears in the session's four rounds – and only what he changed, so round 4 stays lighter; adding to every round puts it in all four; he can **edit, add, remove and move** exercises, tagged **EDITED** or **YOURS**. *Left for later:* "swap for similar" (needs a library of alternatives) and adding or reordering whole sessions (the six-session cycle stays fixed).
+- Migration 005: `app.plan_item` (Mark's plan, copied from the starting plan the first time; removed exercises are marked, not deleted, so history keeps them); Today now reads it; ticks and weights point at a plan exercise by its id (so moving or removing an exercise can't shift a tick onto another); existing ticks on staging moved across. Eight `api` functions (tick and set_weight by id; plan, plan_session, plan_save, plan_remove, plan_move, plan_restore).
+- Rules held by the database: only his own plan; a name is required; sets 1–20; text lengths capped; up to 20 exercises a round; rest days have none; reps without sets means one set. Restoring today's session mid-workout starts its ticks afresh (the exercises are new copies).
+- The app: the Plan tab – the cycle with where he is (Round 1 of 4, NOW, EDITED), each session's four rounds, Edit (name, sets, reps, time, note or demo link, "uses a kettlebell"; this round / every round; move up / down; remove), + Add exercise, Restore this session / the whole plan (each needs a second tap). Switching tabs reloads, so a Plan change shows on Today straight away.
+- Checks: 13 new database checks (including the migration moving existing ticks), 3 new Worker checks, 7 new app checks (edit → Today, every-round add, move and remove, two-tap restore, a nameless exercise, the rest day). Run on staging by Claude; every check-file line ok; fingerprint matching.
+- Status: built and pushed; staging deploys from `main`.
+
 ### Build 004 – Today, for real (6 Dec 2026)
 
 - Kerry: "A A A" – the **next session appears the next morning** (rejected: straight away – could tempt two in a day); a session is done when Mark taps **Finished and says how it felt** (easy / about right / hard), which opens by itself once everything is ticked, and he may finish early (rejected: done automatically with no feel question – loses the "go heavier" suggestions later); **a weight box on each kettlebell exercise**, filled in with last time's weight (rejected: asking for a weight on every tick – fiddly mid-workout).

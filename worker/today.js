@@ -8,13 +8,13 @@ const STEPS = {
   '/api/today': { method: 'GET', sql: 'select api.today($1) as v', params: () => [] },
   '/api/today/tick': {
     method: 'POST',
-    sql: 'select api.tick($1, $2::smallint, $3) as v',
-    params: (b) => [whole(b.sort), yesNo(b.done)],
+    sql: 'select api.tick($1, $2::uuid, $3) as v',
+    params: (b) => [itemId(b.item), yesNo(b.done)],
   },
   '/api/today/weight': {
     method: 'POST',
-    sql: 'select api.set_weight($1, $2::smallint, $3::numeric) as v',
-    params: (b) => [whole(b.sort), kilos(b.weightKg)],
+    sql: 'select api.set_weight($1, $2::uuid, $3::numeric) as v',
+    params: (b) => [itemId(b.item), kilos(b.weightKg)],
   },
   '/api/today/finish': { method: 'POST', sql: 'select api.finish($1, $2) as v', params: (b) => [feel(b.feel)] },
   '/api/today/skip': { method: 'POST', sql: 'select api.skip($1) as v', params: () => [] },
@@ -24,8 +24,11 @@ const STEPS = {
 
 export const TODAY_ROUTES = Object.fromEntries(Object.entries(STEPS).map(([path, s]) => [path, s.method]));
 
-function whole(v) {
-  if (!Number.isInteger(v) || v < 1 || v > 20) throw new Refusal(400, 'bad-request');
+/** An exercise's id (build 005: ticks point at Mark's plan exercises, not places in a list). */
+export function itemId(v) {
+  if (typeof v !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(v)) {
+    throw new Refusal(400, 'bad-request');
+  }
   return v;
 }
 function yesNo(v) {

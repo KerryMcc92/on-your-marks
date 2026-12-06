@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="oym-build" content="004" />
+    <meta name="oym-build" content="005" />
     <meta name="theme-color" content="#B83A25" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -102,8 +102,82 @@
         <header class="plain-head">
           <span class="brand brand-red">ON YOUR MARKS</span>
           <h1 class="title" id="plan-title">Your cycle</h1>
-          <p class="muted">Your plan and editing arrive in a later build.</p>
+          <div class="plan-where-row">
+            <p class="plan-where" id="plan-where"></p>
+            <div class="pips" id="plan-pips" aria-hidden="true">
+              <span data-round="1"></span><span data-round="2"></span><span data-round="3"></span
+              ><span data-round="4"></span>
+            </div>
+          </div>
+          <p class="muted">New exercises each round. Round 4 is a lighter week, then it starts again a notch harder.</p>
         </header>
+        <div class="plan-body">
+          <div id="plan-cycle">
+            <ul class="session-list" id="plan-sessions"></ul>
+            <p class="muted">Tap a session to see or change its exercises.</p>
+            <button type="button" class="btn-link" id="btn-restore-all">Restore the whole starting plan</button>
+          </div>
+
+          <div id="plan-detail" hidden>
+            <button type="button" class="btn-link btn-back" id="btn-plan-back">‹ Your cycle</button>
+            <h2 class="plan-session-title" id="plan-session-title"></h2>
+            <div class="round-tabs" id="plan-rounds" role="group" aria-label="Round">
+              <button type="button" data-round="1" aria-pressed="false">Round 1</button>
+              <button type="button" data-round="2" aria-pressed="false">Round 2</button>
+              <button type="button" data-round="3" aria-pressed="false">Round 3</button>
+              <button type="button" data-round="4" aria-pressed="false">Round 4</button>
+            </div>
+            <p class="muted" id="plan-rest-note" hidden>Rest days have no exercises – just rest, or a gentle walk.</p>
+            <ul class="plan-items" id="plan-items"></ul>
+            <button type="button" class="btn-outline btn-wide" id="btn-plan-add">+ Add exercise</button>
+            <button type="button" class="btn-link" id="btn-restore-session">Restore this session</button>
+          </div>
+
+          <form class="plan-form" id="plan-form" hidden>
+            <h2 class="plan-session-title" id="plan-form-title"></h2>
+            <label for="pf-name">Exercise</label>
+            <input id="pf-name" type="text" maxlength="60" autocomplete="off" />
+            <div class="pf-grid">
+              <div>
+                <label for="pf-sets">Sets</label>
+                <input id="pf-sets" type="text" inputmode="numeric" maxlength="2" autocomplete="off" />
+              </div>
+              <div>
+                <label for="pf-reps">Reps</label>
+                <input id="pf-reps" type="text" maxlength="30" autocomplete="off" placeholder="10 each leg" />
+              </div>
+            </div>
+            <label for="pf-duration">Time</label>
+            <input id="pf-duration" type="text" maxlength="40" autocomplete="off" placeholder="30 s each side" />
+            <label for="pf-note">Note or demo link</label>
+            <input id="pf-note" type="text" maxlength="120" autocomplete="off" />
+            <label class="check-row" for="pf-weighted">
+              <input id="pf-weighted" type="checkbox" />
+              Uses a kettlebell (shows a weight box)
+            </label>
+            <fieldset class="scope">
+              <legend>Change it for</legend>
+              <label class="check-row" for="pf-scope-round">
+                <input id="pf-scope-round" type="radio" name="pf-scope" value="round" checked />
+                <span id="pf-round-words">This round only</span>
+              </label>
+              <label class="check-row" for="pf-scope-all">
+                <input id="pf-scope-all" type="radio" name="pf-scope" value="all" />
+                Every round of this session
+              </label>
+            </fieldset>
+            <div class="pair" id="plan-form-moves">
+              <button type="button" class="btn-outline" id="btn-pf-up">Move up</button>
+              <button type="button" class="btn-outline" id="btn-pf-down">Move down</button>
+            </div>
+            <button type="submit" class="btn-primary">Save</button>
+            <div class="pair">
+              <button type="button" class="btn-outline" id="btn-pf-cancel">Back</button>
+              <button type="button" class="btn-outline btn-danger" id="btn-pf-remove">Remove</button>
+            </div>
+          </form>
+          <p class="status" id="plan-status" role="status"></p>
+        </div>
       </section>
 
       <section class="screen" id="screen-alerts" aria-labelledby="alerts-title" hidden>
@@ -147,7 +221,7 @@
         <span>A new version is ready.</span>
         <button type="button" id="update-refresh">Refresh</button>
       </div>
-      <p class="build-stamp">Build <span id="build-stamp">004</span></p>
+      <p class="build-stamp">Build <span id="build-stamp">005</span></p>
     </div>
   </body>
 </html>

@@ -1,12 +1,12 @@
 {
-  "savedAt": "2026-12-06T15:24:21.158Z",
-  "n": 248,
-  "hash": "e7d0ddb76239e96f930b3668d3ff1f49",
+  "savedAt": "2026-12-06T15:42:54.111Z",
+  "n": 313,
+  "hash": "904fdfed7291f16f3fd162904ff20b6c",
   "rows": [
     ["column", "app.item_log.done", "boolean notnull=true default=false"],
+    ["column", "app.item_log.item_id", "uuid notnull=true"],
     ["column", "app.item_log.name", "text notnull=true"],
     ["column", "app.item_log.session_log_id", "uuid notnull=true"],
-    ["column", "app.item_log.sort", "smallint notnull=true"],
     ["column", "app.item_log.updated_at", "timestamp with time zone notnull=true default=now()"],
     ["column", "app.item_log.weight_kg", "numeric(5,2) notnull=false"],
     ["column", "app.item_template.duration", "text notnull=false"],
@@ -22,6 +22,21 @@
     ["column", "app.person.display_name", "text notnull=true"],
     ["column", "app.person.id", "uuid notnull=true default=gen_random_uuid()"],
     ["column", "app.person.time_zone", "text notnull=true default='Europe/London'::text"],
+    ["column", "app.plan_item.created_at", "timestamp with time zone notnull=true default=now()"],
+    ["column", "app.plan_item.duration", "text notnull=false"],
+    ["column", "app.plan_item.id", "uuid notnull=true default=gen_random_uuid()"],
+    ["column", "app.plan_item.name", "text notnull=true"],
+    ["column", "app.plan_item.note", "text notnull=false"],
+    ["column", "app.plan_item.person_id", "uuid notnull=true"],
+    ["column", "app.plan_item.removed_at", "timestamp with time zone notnull=false"],
+    ["column", "app.plan_item.reps", "text notnull=false"],
+    ["column", "app.plan_item.round", "smallint notnull=true"],
+    ["column", "app.plan_item.session_position", "smallint notnull=true"],
+    ["column", "app.plan_item.sets", "smallint notnull=false"],
+    ["column", "app.plan_item.sort", "smallint notnull=true"],
+    ["column", "app.plan_item.template_sort", "smallint notnull=false"],
+    ["column", "app.plan_item.updated_at", "timestamp with time zone notnull=true default=now()"],
+    ["column", "app.plan_item.weighted", "boolean notnull=true default=false"],
     ["column", "app.progress.available_from", "date notnull=true"],
     ["column", "app.progress.lap", "smallint notnull=true default=0"],
     ["column", "app.progress.person_id", "uuid notnull=true"],
@@ -82,14 +97,14 @@
     ["column", "private.setup_code.id", "uuid notnull=true default=gen_random_uuid()"],
     ["column", "private.setup_code.person_id", "uuid notnull=true"],
     ["column", "private.setup_code.used_at", "timestamp with time zone notnull=false"],
+    ["constraint", "app.item_log.item_log_item_id_fkey", "FOREIGN KEY (item_id) REFERENCES app.plan_item(id)"],
     ["constraint", "app.item_log.item_log_name_check", "CHECK (((length(name) >= 1) AND (length(name) <= 60)))"],
-    ["constraint", "app.item_log.item_log_pkey", "PRIMARY KEY (session_log_id, sort)"],
+    ["constraint", "app.item_log.item_log_pkey", "PRIMARY KEY (session_log_id, item_id)"],
     [
       "constraint",
       "app.item_log.item_log_session_log_id_fkey",
       "FOREIGN KEY (session_log_id) REFERENCES app.session_log(id) ON DELETE CASCADE"
     ],
-    ["constraint", "app.item_log.item_log_sort_check", "CHECK (((sort >= 1) AND (sort <= 20)))"],
     [
       "constraint",
       "app.item_log.item_log_weight_kg_check",
@@ -136,6 +151,34 @@
       "app.person.person_time_zone_check",
       "CHECK (((length(time_zone) >= 1) AND (length(time_zone) <= 60)))"
     ],
+    ["constraint", "app.plan_item.plan_item_check", "CHECK (((reps IS NULL) OR (sets IS NOT NULL)))"],
+    [
+      "constraint",
+      "app.plan_item.plan_item_duration_check",
+      "CHECK (((length(duration) >= 1) AND (length(duration) <= 40)))"
+    ],
+    ["constraint", "app.plan_item.plan_item_name_check", "CHECK (((length(name) >= 1) AND (length(name) <= 60)))"],
+    ["constraint", "app.plan_item.plan_item_note_check", "CHECK (((length(note) >= 1) AND (length(note) <= 120)))"],
+    [
+      "constraint",
+      "app.plan_item.plan_item_person_id_fkey",
+      "FOREIGN KEY (person_id) REFERENCES app.person(id) ON DELETE CASCADE"
+    ],
+    ["constraint", "app.plan_item.plan_item_pkey", "PRIMARY KEY (id)"],
+    ["constraint", "app.plan_item.plan_item_reps_check", "CHECK (((length(reps) >= 1) AND (length(reps) <= 30)))"],
+    ["constraint", "app.plan_item.plan_item_round_check", "CHECK (((round >= 1) AND (round <= 4)))"],
+    [
+      "constraint",
+      "app.plan_item.plan_item_session_position_fkey",
+      "FOREIGN KEY (session_position) REFERENCES app.session_template(\"position\")"
+    ],
+    [
+      "constraint",
+      "app.plan_item.plan_item_session_position_round_template_sort_fkey",
+      "FOREIGN KEY (session_position, round, template_sort) REFERENCES app.item_template(session_position, round, sort)"
+    ],
+    ["constraint", "app.plan_item.plan_item_sets_check", "CHECK (((sets >= 1) AND (sets <= 20)))"],
+    ["constraint", "app.plan_item.plan_item_sort_check", "CHECK (((sort >= 1) AND (sort <= 999)))"],
     ["constraint", "app.progress.progress_lap_check", "CHECK (((lap >= 0) AND (lap <= 1000)))"],
     [
       "constraint",
@@ -300,8 +343,38 @@
     ],
     [
       "function",
-      "api.set_weight(token text, item_sort smallint, kg numeric)",
-      "returns jsonb definer=true volatile=v config=search_path=\"\" code=2314803b929835bad6f2d2bc89407b16"
+      "api.plan(token text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=fbfc6d87bbeca09af0428df3d1838546"
+    ],
+    [
+      "function",
+      "api.plan_move(token text, item uuid, step smallint)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=160dd408bbc048d975cd017bca5d405e"
+    ],
+    [
+      "function",
+      "api.plan_remove(token text, item uuid, scope text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=3782a56fb131bd5834b7f673011f8633"
+    ],
+    [
+      "function",
+      "api.plan_restore(token text, pos smallint, rnd smallint)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=7ba9357edffe3e3a0d20c2063482d8f0"
+    ],
+    [
+      "function",
+      "api.plan_save(token text, item uuid, pos smallint, rnd smallint, fields jsonb, scope text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=5763ae9f72eacdae4c989bf9ffed7f1e"
+    ],
+    [
+      "function",
+      "api.plan_session(token text, pos smallint, rnd smallint)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=167ba58841e4909e05ffeb72fab45ad6"
+    ],
+    [
+      "function",
+      "api.set_weight(token text, item uuid, kg numeric)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=79bc3f9d9b9d8e20ee8ea65f2bf1b0da"
     ],
     [
       "function",
@@ -335,8 +408,8 @@
     ],
     [
       "function",
-      "api.tick(token text, item_sort smallint, is_done boolean)",
-      "returns jsonb definer=true volatile=v config=search_path=\"\" code=bde64e1fb74fd051482f0f540d237d8a"
+      "api.tick(token text, item uuid, is_done boolean)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=62d595d6767a70e9485268328edceae2"
     ],
     [
       "function",
@@ -360,8 +433,28 @@
     ],
     [
       "function",
+      "private.copy_starting_plan(who uuid, only_position smallint)",
+      "returns void definer=false volatile=v config=search_path=\"\" code=a7430f651bd1d074a6b0ed9517204fd6"
+    ],
+    [
+      "function",
+      "private.ensure_plan(who uuid)",
+      "returns void definer=false volatile=v config=search_path=\"\" code=24924055bfb0799621df8e1c8675731a"
+    ],
+    [
+      "function",
+      "private.item_status(pi app.plan_item)",
+      "returns text definer=false volatile=s config=search_path=\"\" code=04e5e30b8c3a160cfeab7919dfa0db56"
+    ],
+    [
+      "function",
       "private.local_today(who uuid)",
       "returns date definer=false volatile=s config=search_path=\"\" code=eb8182378fb97c3244d3f6637d9f77fd"
+    ],
+    [
+      "function",
+      "private.my_item(who uuid, item uuid)",
+      "returns app.plan_item definer=false volatile=s config=search_path=\"\" code=06e87a70902f8758cf6e682a56ca1eb3"
     ],
     [
       "function",
@@ -380,8 +473,23 @@
     ],
     [
       "function",
+      "private.plan_for(who uuid)",
+      "returns jsonb definer=false volatile=v config=search_path=\"\" code=24ab817d8c397002bec79d09256f05ed"
+    ],
+    [
+      "function",
+      "private.plan_session_for(who uuid, pos smallint, rnd smallint)",
+      "returns jsonb definer=false volatile=v config=search_path=\"\" code=522dc0c7ba31ec4e7c0d6db0933edeb5"
+    ],
+    [
+      "function",
       "private.revoke_passkeys()",
       "returns integer definer=false volatile=v config=search_path=\"\" code=6801dcd674f2b5713099e4f125f4dfb8"
+    ],
+    [
+      "function",
+      "private.session_changed(who uuid, pos smallint)",
+      "returns boolean definer=false volatile=s config=search_path=\"\" code=ec76effa3115e8c9fcdff5d142f0ff5a"
     ],
     [
       "function",
@@ -401,7 +509,12 @@
     [
       "function",
       "private.today_for(who uuid)",
-      "returns jsonb definer=false volatile=v config=search_path=\"\" code=ddce15e3f32e79fbd35e327b3522d9c0"
+      "returns jsonb definer=false volatile=v config=search_path=\"\" code=b3cc03d76902b2c8dbdfe034592e3434"
+    ],
+    [
+      "function",
+      "private.todays_item(who uuid, item uuid)",
+      "returns app.plan_item definer=false volatile=v config=search_path=\"\" code=4a308f14cdf24b8e04cde838efb5b270"
     ],
     ["grant", "function api.challenge_take(challenge_id uuid, wanted_kind text) to owner", "EXECUTE"],
     ["grant", "function api.challenge_take(challenge_id uuid, wanted_kind text) to oym_worker", "EXECUTE"],
@@ -415,8 +528,20 @@
     ["grant", "function api.passkey_for_signin(credential_id text) to oym_worker", "EXECUTE"],
     ["grant", "function api.ping() to owner", "EXECUTE"],
     ["grant", "function api.ping() to oym_worker", "EXECUTE"],
-    ["grant", "function api.set_weight(token text, item_sort smallint, kg numeric) to owner", "EXECUTE"],
-    ["grant", "function api.set_weight(token text, item_sort smallint, kg numeric) to oym_worker", "EXECUTE"],
+    ["grant", "function api.plan(token text) to owner", "EXECUTE"],
+    ["grant", "function api.plan(token text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.plan_move(token text, item uuid, step smallint) to owner", "EXECUTE"],
+    ["grant", "function api.plan_move(token text, item uuid, step smallint) to oym_worker", "EXECUTE"],
+    ["grant", "function api.plan_remove(token text, item uuid, scope text) to owner", "EXECUTE"],
+    ["grant", "function api.plan_remove(token text, item uuid, scope text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.plan_restore(token text, pos smallint, rnd smallint) to owner", "EXECUTE"],
+    ["grant", "function api.plan_restore(token text, pos smallint, rnd smallint) to oym_worker", "EXECUTE"],
+    ["grant", "function api.plan_save(token text, item uuid, pos smallint, rnd smallint to owner", "EXECUTE"],
+    ["grant", "function api.plan_save(token text, item uuid, pos smallint, rnd smallint to oym_worker", "EXECUTE"],
+    ["grant", "function api.plan_session(token text, pos smallint, rnd smallint) to owner", "EXECUTE"],
+    ["grant", "function api.plan_session(token text, pos smallint, rnd smallint) to oym_worker", "EXECUTE"],
+    ["grant", "function api.set_weight(token text, item uuid, kg numeric) to owner", "EXECUTE"],
+    ["grant", "function api.set_weight(token text, item uuid, kg numeric) to oym_worker", "EXECUTE"],
     ["grant", "function api.setup_finish(setup_code_id uuid, credential_id text, public to owner", "EXECUTE"],
     ["grant", "function api.setup_finish(setup_code_id uuid, credential_id text, public to oym_worker", "EXECUTE"],
     ["grant", "function api.setup_start(code text, challenge text) to owner", "EXECUTE"],
@@ -429,23 +554,31 @@
     ["grant", "function api.signout(token text) to oym_worker", "EXECUTE"],
     ["grant", "function api.skip(token text) to owner", "EXECUTE"],
     ["grant", "function api.skip(token text) to oym_worker", "EXECUTE"],
-    ["grant", "function api.tick(token text, item_sort smallint, is_done boolean) to owner", "EXECUTE"],
-    ["grant", "function api.tick(token text, item_sort smallint, is_done boolean) to oym_worker", "EXECUTE"],
+    ["grant", "function api.tick(token text, item uuid, is_done boolean) to owner", "EXECUTE"],
+    ["grant", "function api.tick(token text, item uuid, is_done boolean) to oym_worker", "EXECUTE"],
     ["grant", "function api.today(token text) to owner", "EXECUTE"],
     ["grant", "function api.today(token text) to oym_worker", "EXECUTE"],
     ["grant", "function api.whoami(token text) to owner", "EXECUTE"],
     ["grant", "function api.whoami(token text) to oym_worker", "EXECUTE"],
     ["grant", "function private.advance(who uuid, from_day date) to owner", "EXECUTE"],
     ["grant", "function private.check_token(token text) to owner", "EXECUTE"],
+    ["grant", "function private.copy_starting_plan(who uuid, only_position smallint) to owner", "EXECUTE"],
+    ["grant", "function private.ensure_plan(who uuid) to owner", "EXECUTE"],
+    ["grant", "function private.item_status(pi app.plan_item) to owner", "EXECUTE"],
     ["grant", "function private.local_today(who uuid) to owner", "EXECUTE"],
+    ["grant", "function private.my_item(who uuid, item uuid) to owner", "EXECUTE"],
     ["grant", "function private.new_setup_code(display_name text) to owner", "EXECUTE"],
     ["grant", "function private.open_attempt(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.person_for(token text) to owner", "EXECUTE"],
+    ["grant", "function private.plan_for(who uuid) to owner", "EXECUTE"],
+    ["grant", "function private.plan_session_for(who uuid, pos smallint, rnd smallint) to owner", "EXECUTE"],
     ["grant", "function private.revoke_passkeys() to owner", "EXECUTE"],
+    ["grant", "function private.session_changed(who uuid, pos smallint) to owner", "EXECUTE"],
     ["grant", "function private.settle(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.sha256_text(value text) to owner", "EXECUTE"],
     ["grant", "function private.tidy() to owner", "EXECUTE"],
     ["grant", "function private.today_for(who uuid) to owner", "EXECUTE"],
+    ["grant", "function private.todays_item(who uuid, item uuid) to owner", "EXECUTE"],
     ["grant", "schema api to owner", "CREATE,USAGE"],
     ["grant", "schema api to oym_worker", "USAGE"],
     ["grant", "schema app to owner", "CREATE,USAGE"],
@@ -453,6 +586,7 @@
     ["grant", "table app.item_log to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table app.item_template to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table app.person to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    ["grant", "table app.plan_item to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table app.progress to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table app.session_log to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     [
@@ -474,7 +608,7 @@
     [
       "index",
       "app.item_log_pkey",
-      "CREATE UNIQUE INDEX item_log_pkey ON app.item_log USING btree (session_log_id, sort)"
+      "CREATE UNIQUE INDEX item_log_pkey ON app.item_log USING btree (session_log_id, item_id)"
     ],
     [
       "index",
@@ -482,6 +616,12 @@
       "CREATE UNIQUE INDEX item_template_pkey ON app.item_template USING btree (session_position, round, sort)"
     ],
     ["index", "app.person_pkey", "CREATE UNIQUE INDEX person_pkey ON app.person USING btree (id)"],
+    [
+      "index",
+      "app.plan_item_live",
+      "CREATE INDEX plan_item_live ON app.plan_item USING btree (person_id, session_position, round, sort) WHERE (removed_at IS NULL)"
+    ],
+    ["index", "app.plan_item_pkey", "CREATE UNIQUE INDEX plan_item_pkey ON app.plan_item USING btree (id)"],
     ["index", "app.progress_pkey", "CREATE UNIQUE INDEX progress_pkey ON app.progress USING btree (person_id)"],
     [
       "index",
@@ -526,6 +666,7 @@
     ["table", "app.item_log", "kind=r rls=true force=false"],
     ["table", "app.item_template", "kind=r rls=true force=false"],
     ["table", "app.person", "kind=r rls=true force=false"],
+    ["table", "app.plan_item", "kind=r rls=true force=false"],
     ["table", "app.progress", "kind=r rls=true force=false"],
     ["table", "app.session_log", "kind=r rls=true force=false"],
     ["table", "app.session_template", "kind=r rls=true force=false"],

@@ -162,6 +162,7 @@ async function signedInCookie(base) {
 async function freshPlan() {
   await owner('delete from app.session_log');
   await owner('delete from app.progress');
+  await owner('delete from app.plan_item'); // build 005: Mark's plan back to a fresh copy of the starting plan
 }
 
 async function open(
@@ -532,6 +533,140 @@ check(
   },
   { webkit: false }, // WebKit's checks block the service worker, so this one runs in Chromium only
 );
+
+/* ---------- build 005: the Plan ---------- */
+
+async function openPlan(ctx) {
+  const opened = await open(ctx, ctx.base);
+  await opened.page.click('.tab[data-screen="plan"]');
+  await opened.page.waitForSelector('#plan-sessions li');
+  return opened;
+}
+const statusSays = (page, text) =>
+  page.waitForFunction((t) => document.getElementById('plan-status').textContent.includes(t), text);
+
+check('Plan: the cycle shows six sessions, where Mark is, nothing edited yet (build 005)', async (ctx) => {
+  const { context, page, problems } = await openPlan(ctx);
+  const names = await page.locator('#plan-sessions .session-name').allTextContents();
+  const where = await page.textContent('#plan-where');
+  const edited = await page.locator('#plan-sessions .tag-edited').count();
+  await context.close();
+  assert(names.length === 6, names.length + ' sessions');
+  assert(names[0] === 'Strength ANOW', 'first: ' + names[0]);
+  assert(names[5] === 'Rest', 'last: ' + names[5]);
+  assert(where === 'Round 1 of 4', 'where: ' + where);
+  assert(edited === 0, edited + ' marked edited');
+  assert(!problems.length, problems.join(' | '));
+});
+
+check('Plan: change an exercise for this round – marked EDITED, and Today shows it (build 005)', async (ctx) => {
+  const { context, page } = await openPlan(ctx);
+  await page.click('.session-row[data-position="1"]');
+  await page.waitForSelector('#plan-items li');
+  assert((await page.getAttribute('#plan-rounds [data-round="1"]', 'aria-pressed')) === 'true', 'not on round 1');
+  await page.click('#plan-items li:first-child button');
+  assert((await page.inputValue('#pf-name')) === 'Goblet squat', 'form not filled in');
+  await page.fill('#pf-sets', '4');
+  await page.fill('#pf-reps', '8');
+  await page.click('#plan-form button[type="submit"]');
+  await statusSays(page, 'Saved');
+  const first = await page.textContent('#plan-items li:first-child');
+  assert(/EDITED/.test(first) && /4 × 8/.test(first), 'row: ' + first);
+  // round 4 untouched
+  await page.click('#plan-rounds [data-round="4"]');
+  await page.waitForFunction(
+    () => document.querySelector('#plan-rounds [data-round="4"]').getAttribute('aria-pressed') === 'true',
+  );
+  const r4 = await page.textContent('#plan-items li:first-child');
+  assert(/2 × 10/.test(r4) && !/EDITED/.test(r4), 'round 4: ' + r4);
+  // back to the cycle: Strength A is marked
+  await page.click('#btn-plan-back');
+  await page.waitForSelector('#plan-sessions .tag-edited');
+  // Today follows
+  await page.click('.tab[data-screen="today"]');
+  await page.waitForFunction(() =>
+    /4 × 8/.test(document.querySelector('#today-list .exercise-detail')?.textContent || ''),
+  );
+  await context.close();
+});
+
+check('Plan: add an exercise to every round – marked YOURS in all four (build 005)', async (ctx) => {
+  const { context, page } = await openPlan(ctx);
+  await page.click('.session-row[data-position="4"]');
+  await page.waitForSelector('#plan-items li');
+  await page.click('#btn-plan-add');
+  await page.fill('#pf-name', 'Dead hang');
+  await page.fill('#pf-duration', '20 s');
+  await page.check('#pf-scope-all');
+  await page.click('#plan-form button[type="submit"]');
+  await statusSays(page, 'Saved');
+  for (const r of [1, 2, 3, 4]) {
+    await page.click(`#plan-rounds [data-round="${r}"]`);
+    await page.waitForFunction(
+      (n) => document.querySelector(`#plan-rounds [data-round="${n}"]`).getAttribute('aria-pressed') === 'true',
+      r,
+    );
+    const last = await page.textContent('#plan-items li:last-child');
+    assert(/Dead hang/.test(last) && /YOURS/.test(last), `round ${r}: ` + last);
+  }
+  await context.close();
+});
+
+check('Plan: move up, and remove (build 005)', async (ctx) => {
+  const { context, page } = await openPlan(ctx);
+  await page.click('.session-row[data-position="1"]');
+  await page.waitForSelector('#plan-items li');
+  await page.click('#plan-items li:nth-child(2) button'); // kettlebell deadlift
+  await page.click('#btn-pf-up');
+  await statusSays(page, 'Moved up');
+  let names = await page.locator('#plan-items .exercise-name').allTextContents();
+  assert(names[0].startsWith('Kettlebell deadlift'), 'after moving: ' + names);
+  await page.click('#plan-items li:nth-child(4) button'); // pogo hops
+  await page.click('#btn-pf-remove');
+  await statusSays(page, 'Removed');
+  names = await page.locator('#plan-items .exercise-name').allTextContents();
+  await context.close();
+  assert(names.length === 4 && !names.some((n) => n.startsWith('Pogo hops')), 'after removing: ' + names);
+});
+
+check('Plan: restoring needs a second tap, then puts it back (build 005)', async (ctx) => {
+  const { context, page } = await openPlan(ctx);
+  await page.click('.session-row[data-position="1"]');
+  await page.waitForSelector('#plan-items li');
+  await page.click('#plan-items li:first-child button');
+  await page.fill('#pf-name', 'Box squat');
+  await page.click('#plan-form button[type="submit"]');
+  await statusSays(page, 'Saved');
+  await page.click('#btn-restore-session');
+  const asked = await page.textContent('#btn-restore-session');
+  assert(/Tap again/.test(asked), 'no second tap asked: ' + asked);
+  assert((await page.textContent('#plan-items li:first-child')).includes('Box squat'), 'restored on one tap');
+  await page.click('#btn-restore-session');
+  await statusSays(page, 'starting plan');
+  const first = await page.textContent('#plan-items li:first-child');
+  await context.close();
+  assert(first.includes('Goblet squat'), 'not restored: ' + first);
+});
+
+check('Plan: a nameless exercise isn’t saved, in plain words (build 005)', async (ctx) => {
+  const { context, page } = await openPlan(ctx);
+  await page.click('.session-row[data-position="1"]');
+  await page.waitForSelector('#plan-items li');
+  await page.click('#btn-plan-add');
+  await page.click('#plan-form button[type="submit"]');
+  const said = await page.textContent('#plan-status');
+  await context.close();
+  assert(/name/.test(said), 'said: ' + said);
+});
+
+check('Plan: the rest day has nothing to change (build 005)', async (ctx) => {
+  const { context, page } = await openPlan(ctx);
+  await page.click('.session-row[data-position="6"]');
+  await page.waitForFunction(() => !document.getElementById('plan-rest-note').hidden);
+  const add = await page.isVisible('#btn-plan-add');
+  await context.close();
+  assert(!add, 'Add shows on the rest day');
+});
 
 /* ---------- build 003: signing in ---------- */
 
