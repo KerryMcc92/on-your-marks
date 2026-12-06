@@ -28,8 +28,8 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - Both run on staging by Claude through the Neon connection (Kerry: "A"); every check-file line said ok; staging's schema fingerprint (58 rows) matches the migrations exactly and is saved in `db/checks/staging-fingerprint.json`.
 - The Worker: `worker/db.js` reaches the database with Neon's library over HTTPS (Kerry: "A"). *Rejected:* Cloudflare Hyperdrive – faster with many people, but another thing to set up, with nothing gained for one. `/api/health` now also says `database`: `ok`, `not-set` (no secret yet) or `unreachable` (never the reason).
 - Checks: 10 database checks on real Postgres 18 in memory (PGlite 0.5.17 – the same Postgres version as Neon), including the Worker's login being refused every table and every create, new functions being closed by default, the whole programme, refusing nonsense, and the fingerprint (shown failing on a changed migration). 3 new Worker checks (health through `api.ping` only; nothing leaked on failure). Mark sees no change in this build.
-- Still to do by Kerry: give the Worker its database login (README section 5) so staging's health says `"database":"ok"`.
-- Status: built and pushed; staging deploys from `main`.
+- Kerry gave the staging Worker its database login (oym_worker password reset in Neon, `DATABASE_URL` added as a Cloudflare secret).
+- Status: **released to staging** (6 Dec 2026, Kerry confirmed `/api/health` says `"database":"ok"`).
 
 ### Build 001 – the start (6 Dec 2026)
 
