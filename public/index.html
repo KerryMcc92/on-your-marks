@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="oym-build" content="010" />
+    <meta name="oym-build" content="011" />
     <meta name="theme-color" content="#B83A25" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -79,6 +79,13 @@
           <p class="muted" id="today-warmup" hidden></p>
           <ul class="exercise-list" id="today-list"></ul>
           <p class="today-message" id="today-message" hidden></p>
+          <section class="recap" id="today-recap" aria-labelledby="recap-title" hidden>
+            <div class="recap-head">
+              <h2 class="label" id="recap-title">What you did</h2>
+              <span class="muted" id="recap-count"></span>
+            </div>
+            <ul class="recap-list" id="recap-list"></ul>
+          </section>
           <button type="button" class="btn-primary" id="btn-do-today" hidden>Do it today after all</button>
           <button type="button" class="btn-primary" id="btn-finish" hidden>Finished</button>
           <div class="feel-card" id="feel-card" role="group" aria-labelledby="feel-title" hidden>
@@ -94,6 +101,13 @@
             <button type="button" class="btn-outline" id="btn-skip">Skip</button>
           </div>
           <p class="muted centre" id="today-next"></p>
+          <button type="button" class="next-card" id="today-next-card" hidden>
+            <span class="next-card-text">
+              <span class="label">Tomorrow</span>
+              <span><strong id="next-card-name"></strong> <span class="muted" id="next-card-minutes"></span></span>
+            </span>
+            <svg class="next-card-arrow" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"></path></svg>
+          </button>
           <p class="status" id="today-status" role="status"></p>
         </div>
       </section>
@@ -264,7 +278,7 @@
         <span>A new version is ready.</span>
         <button type="button" id="update-refresh">Refresh</button>
       </div>
-      <p class="build-stamp">Build <span id="build-stamp">010</span></p>
+      <p class="build-stamp">Build <span id="build-stamp">011</span></p>
     </div>
   </body>
 </html>

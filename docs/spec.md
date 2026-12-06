@@ -21,13 +21,23 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 011 – what you did, once a workout is finished (6 Dec 2026)
+
+- Kerry: "The today screen looks so empty when a workout is finished". Four options were mocked up on a design canvas (https://claude.ai/artifact/51YkZPARVPvTGX2QkEnnkM): A what you did, B this week (days ticked, sessions, days in a row), C tomorrow in full, D round the track. Kerry chose **A**. Rejected for now: B (needs the history work, so it comes with that), C (says nothing about what he's just done), D (fiddly to draw on small phones). My suggestion to add D's round count to A wasn't taken.
+- Once finished: the message card gains a "felt hard" (etc.) tag; a **What you did** card lists each exercise he ticked, in plan order, with its sets and reps or time and the weight he logged, headed "2 of 5 · 40 min"; and the Tomorrow line becomes a card ("Engine – BikeErg intervals · 35 min") that opens that session in the Plan. A skipped day shows no list and no tag, just the Tomorrow card.
+- Migration 008: only `private.today_for` changes – its `last` part gains `minutes`, `total` and `items` (ticked exercises of a finished day; none for a skip). The details come from his plan, so an exercise he's edited since shows as it is now.
+- The build 004 check "Finished, with how it felt…" compared the whole `last` part; it now compares its own three keys, as the new ones are checked in build 011's.
+- Checks: 2 database checks (what's listed, order, weights, total, minutes; a skip lists nothing); 3 app checks (the list and count, the tag and Tomorrow card; tapping Tomorrow opens Engine in the Plan; a skip shows no list or tag), all shown failing on build 010 first. Run on staging by Claude; every check-file line ok; fingerprint 411 rows, matching.
+- To try on staging: tick a few exercises (put in a weight), tap Finished, pick how it felt.
+- Status: built and pushed; staging deploys from `main`.
+
 ### Build 010 – fix, second try: the tab bar sat too high when the app first opened (6 Dec 2026)
 
 - Build 009's re-measure didn't fix it on Kerry's iPhone. More digging: a known iOS bug, with other people reporting the same status-bar-sized gap under a bar pinned to the bottom of a Home Screen web app. iOS only measures the screen properly once a page is longer than it – which is why going to Plan (a long page) and back put it right, and why the short "Done for today" page showed it.
 - Kerry: "Try A" – every page is at least the status bar's height longer than the screen (`html { min-height: calc(100% + env(safe-area-inset-top)) }`, the workaround others report works). Build 009's re-measure is taken out, as it didn't help. Trade-off, accepted: on a short page Mark may be able to scroll up and down by about a finger's width. Rejected for now: B, a fixed-height frame with the content scrolling inside it (bigger change, loses tapping the clock to go to the top) – still the fallback if A fails.
 - Checks: "Every page is at least a status bar longer than the screen" (reads the style – these browsers have no status bar), shown failing on build 009 first; "Without a status bar, a short page doesn't scroll and the tab bar is at the bottom", which guards everywhere else. Build 009's two checks are removed with its code. The real test is Kerry's iPhone.
 - To try on staging: make sure the stamp says Build 010 (tap Refresh if offered), swipe the app away, open it from the Home Screen.
-- Status: built and pushed; staging deploys from `main`.
+- Status: **released to staging** (6 Dec 2026, Kerry confirmed on her iPhone: the tab bar sits at the bottom).
 
 ### Build 009 – fix: the tab bar sat too high when the app first opened (6 Dec 2026)
 

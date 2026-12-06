@@ -2,7 +2,7 @@
 
 import { BUILD } from './parts/core.js';
 import { forgetToday, loadToday, setUpToday } from './parts/today.js';
-import { loadPlan, setUpPlan } from './parts/plan.js';
+import { loadPlan, loadPlanAt, setUpPlan } from './parts/plan.js';
 import { loadAlerts, setUpAlerts } from './parts/alerts.js';
 import { checkSignedIn, setUpSignIn, signInMessage, signOut } from './parts/account.js';
 
@@ -82,7 +82,10 @@ function setUpOfflineCopy() {
 
 document.getElementById('build-stamp').textContent = BUILD;
 setUpTabs();
-setUpToday(showSignIn);
+setUpToday(showSignIn, (position, round) => {
+  showScreen('plan');
+  loadPlanAt(position, round);
+});
 setUpPlan(showSignIn);
 setUpAlerts(showSignIn);
 setUpSignIn(showApp);

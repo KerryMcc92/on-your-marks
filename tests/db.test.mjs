@@ -415,7 +415,8 @@ test('Finished, with how it felt: done for today; the next session appears tomor
   await assert.rejects(as('select api.finish($1, $2) as v', ['brilliant']), /easy, right or hard/);
   let t = await as('select api.finish($1, $2) as v', ['right']);
   assert.equal(t.state, 'done');
-  assert.deepEqual(t.last, { name: 'Strength A', outcome: 'done', feel: 'right' });
+  const { name, outcome, feel } = t.last; // build 011 added what he did; checked there
+  assert.deepEqual({ name, outcome, feel }, { name: 'Strength A', outcome: 'done', feel: 'right' });
   assert.equal(t.session.name, 'Engine', 'tomorrow');
   // nothing more to tick today
   await assert.rejects(tickNth(as, 1, true), /nothing to do today/);
@@ -974,4 +975,36 @@ test('the order must be exactly that round’s exercises, once each (build 008)'
     ids,
     'a refused order changed something',
   );
+});
+
+/* ---------- build 011: what he did, on the finished screen ---------- */
+
+test('a finished day lists what was ticked, in plan order, with weights, out of how many (build 011)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await tickNth(as, 2, true); // kettlebell deadlift
+  await weighNth(as, 2, 24);
+  await tickNth(as, 1, true); // goblet squat, ticked second
+  await weighNth(as, 1, 16);
+  await tickNth(as, 5, true); // side plank
+  await tickNth(as, 4, true);
+  await tickNth(as, 4, false); // pogo hops, unticked again
+  const t = await as('select api.finish($1, $2) as v', ['hard']);
+  assert.equal(t.state, 'done');
+  assert.equal(t.last.total, 5);
+  assert.equal(t.last.minutes, 40);
+  assert.deepEqual(t.last.items, [
+    { name: 'Goblet squat', sets: 3, reps: '10', duration: null, weightKg: 16 },
+    { name: 'Kettlebell deadlift', sets: 3, reps: '10', duration: null, weightKg: 24 },
+    { name: 'Side plank', sets: 2, reps: null, duration: '30 s each side', weightKg: null },
+  ]);
+});
+
+test('a skipped day lists nothing done (build 011)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await tickNth(as, 1, true);
+  const t = await as('select api.skip($1) as v');
+  assert.equal(t.last.outcome, 'skipped');
+  assert.deepEqual(t.last.items, []);
 });

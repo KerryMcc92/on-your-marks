@@ -101,6 +101,12 @@ export async function loadPlan() {
   if (plan) showCycle(plan);
 }
 
+/** Opens one session of the Plan, e.g. from Today's Tomorrow card (build 011). */
+export async function loadPlanAt(position, round) {
+  await loadPlan();
+  await openSession(position, round);
+}
+
 /* ---------- one session, one round ---------- */
 
 const STATUS_TAG = { edited: 'EDITED', added: 'YOURS' };

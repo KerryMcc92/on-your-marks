@@ -704,6 +704,67 @@ check('Plan: the rest day has nothing to change (build 005)', async (ctx) => {
   assert(!add, 'Add shows on the rest day');
 });
 
+/* ---------- build 011: what he did, once a workout is finished ---------- */
+
+check('Finished: Today lists what was ticked, with weights, out of how many (build 011)', async (ctx) => {
+  const { context, page, problems } = await open(ctx, ctx.base);
+  await page.fill('#weight-1', '16');
+  await page.locator('#weight-1').blur();
+  await page.waitForFunction(() => document.querySelector('label[for="weight-1"]')?.textContent === 'kg used');
+  await page.locator('#today-list .exercise-tick').nth(0).click();
+  await progressIs(page, '1 of 5 done');
+  await page.locator('#today-list .exercise-tick').nth(4).click();
+  await progressIs(page, '2 of 5 done');
+  await page.click('#btn-finish');
+  await page.click('#feel-card [data-feel="hard"]');
+  await page.waitForSelector('#today-recap:not([hidden])');
+  const count = await page.textContent('#recap-count');
+  const rows = await page.$$eval('#recap-list li', (lis) =>
+    lis.map((li) =>
+      [...li.querySelectorAll('.recap-name, .recap-detail, .recap-weight')].map((e) => e.textContent).join('|'),
+    ),
+  );
+  const pill = await page.textContent('#today-message .feel-pill');
+  const card = await page.isVisible('#today-next-card');
+  const line = await page.isVisible('#today-next');
+  const cardText = await page.textContent('#today-next-card');
+  await context.close();
+  assert(count === '2 of 5 · 40 min', 'count: ' + count);
+  assert(rows.join(' / ') === 'Goblet squat|3 × 10|16 kg / Side plank|2 × 30 s each side', 'rows: ' + rows.join(' / '));
+  assert(pill === 'felt hard', 'pill: ' + pill);
+  assert(card && !line, 'Tomorrow card not shown in place of the line');
+  assert(/Engine – BikeErg intervals/.test(cardText) && /35 min/.test(cardText), 'card: ' + cardText);
+  assert(!problems.length, problems.join(' | '));
+});
+
+check('Finished: tapping Tomorrow opens that session in the Plan (build 011)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base);
+  await page.click('#btn-finish');
+  await page.click('#feel-card [data-feel="right"]');
+  await page.waitForSelector('#today-next-card:not([hidden])');
+  await page.click('#today-next-card');
+  await page.waitForSelector('#screen-plan:not([hidden])');
+  await page.waitForSelector('#plan-detail:not([hidden]) #plan-items li');
+  const names = await page.locator('#plan-items .exercise-name').allTextContents();
+  const tab = await page.getAttribute('.tab[data-screen="plan"]', 'aria-current');
+  await context.close();
+  assert(tab === 'page', 'the Plan tab is not marked as showing');
+  assert(names.join('|').startsWith('Warm-up ride'), 'not the Engine session: ' + names.join('|'));
+});
+
+check('Skipped: no list of what was done or how it felt; Tomorrow still shows (build 011)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base);
+  await page.click('#btn-skip'); // a skip only happens with nothing ticked
+  await page.waitForFunction(() => /skipped/.test(document.getElementById('today-title').textContent));
+  const card = await page.isVisible('#today-next-card');
+  const recap = await page.isVisible('#today-recap');
+  const pill = await page.locator('#today-message .feel-pill').count();
+  await context.close();
+  assert(!recap, 'a skipped day listed what was done');
+  assert(pill === 0, 'a skipped day showed how it felt');
+  assert(card, 'no Tomorrow card after a skip');
+});
+
 /* ---------- build 010, fix: the tab bar sat too high when the app first opened on an iPhone ----------
    Build 009's re-measure didn't work on Kerry's iPhone and was taken out (its two checks with it). iOS only measures
    the screen properly once a page is longer than it, so every page is made at least the status bar's height longer.

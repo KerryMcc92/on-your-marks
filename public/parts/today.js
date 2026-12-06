@@ -187,7 +187,11 @@ function show(t) {
       t.last.outcome === 'skipped'
         ? 'No problem – rest up and go again tomorrow.'
         : `That ${FEEL_WORDS[t.last.feel] || 'is done'}. Nice work.`;
+    if (t.last.outcome === 'done' && FEEL_WORDS[t.last.feel]) {
+      message.append(' ', el('span', { class: 'feel-pill', text: FEEL_WORDS[t.last.feel] }));
+    }
   }
+  showRecap(t);
   byId('btn-do-today').hidden = t.state !== 'moved';
 
   if (!ready) feelAsked = false;
@@ -205,6 +209,41 @@ function show(t) {
   const upNext = t.state === 'done' || t.state === 'moved' ? t.session : t.next;
   const when = t.state === 'done' || t.state === 'moved' || t.state === 'rest' ? 'Tomorrow' : 'Up next';
   byId('today-next').textContent = `${when}: ${upNext.name} – ${upNext.title}`;
+
+  // once finished (build 011), Tomorrow is a card that opens that session in the Plan
+  const finished = t.state === 'done';
+  byId('today-next').hidden = finished;
+  byId('today-next-card').hidden = !finished;
+  if (finished) {
+    byId('next-card-name').textContent = `${upNext.name} – ${upNext.title}`;
+    byId('next-card-minutes').textContent = upNext.minutes ? `· ${upNext.minutes} min` : '';
+    byId('today-next-card').setAttribute(
+      'aria-label',
+      `Tomorrow: ${upNext.name} – ${upNext.title}. Open it in the Plan`,
+    );
+  }
+}
+
+/* What he did, once a workout is finished (build 011, Kerry: "A"): each exercise he ticked, with the weight he
+   used, and how many of the session's exercises that was. Nothing for a skipped day. */
+function showRecap(t) {
+  const items = (t.state === 'done' && t.last.outcome === 'done' && t.last.items) || [];
+  byId('today-recap').hidden = items.length === 0;
+  if (!items.length) return;
+  byId('recap-count').textContent =
+    `${items.length} of ${t.last.total}` + (t.last.minutes ? ` · ${t.last.minutes} min` : '');
+  byId('recap-list').replaceChildren(
+    ...items.map((item) =>
+      el('li', { class: 'recap-item' }, [
+        el('span', { class: 'recap-tick' }, [svg('0 0 24 24', [['path', { d: 'M5 12.5l4.5 4.5L19 7' }]])]),
+        el('span', { class: 'recap-text' }, [
+          el('span', { class: 'recap-name', text: item.name }),
+          el('span', { class: 'recap-detail', text: detailOf(item) }),
+        ]),
+        item.weightKg ? el('span', { class: 'recap-weight', text: `${Number(item.weightKg)} kg` }) : null,
+      ]),
+    ),
+  );
 }
 
 /* ---------- what Mark taps ---------- */
@@ -244,8 +283,11 @@ export async function loadToday() {
 }
 
 /** Sets up the screen's buttons once. onSignedOut: the session has ended – show the sign-in screen. */
-export function setUpToday(onSignedOut) {
+export function setUpToday(onSignedOut, onOpenPlan) {
   whenSignedOut = onSignedOut;
+  byId('today-next-card').addEventListener('click', () => {
+    if (current && current.state === 'done') onOpenPlan(current.position, current.round);
+  });
   byId('btn-finish').addEventListener('click', () => {
     feelAsked = true;
     if (current) show(current);

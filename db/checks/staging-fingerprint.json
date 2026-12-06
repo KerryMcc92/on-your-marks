@@ -1,7 +1,7 @@
 {
-  "savedAt": "2026-12-06T16:38:14.099Z",
+  "savedAt": "2026-12-06T17:25:25.662Z",
   "n": 411,
-  "hash": "af32b448c7dc232bab3468838179f409",
+  "hash": "b3ecf6c9282686adfab1df28dae72cb3",
   "rows": [
     [
       "column",
@@ -674,7 +674,7 @@
     [
       "function",
       "private.today_for(who uuid)",
-      "returns jsonb definer=false volatile=v config=search_path=\"\" code=b3cc03d76902b2c8dbdfe034592e3434"
+      "returns jsonb definer=false volatile=v config=search_path=\"\" code=479f493d6b6b60795bacae66ad2c0251"
     ],
     [
       "function",

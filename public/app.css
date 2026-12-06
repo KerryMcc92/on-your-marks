@@ -344,6 +344,111 @@ a:focus-visible {
   font-size: 17px;
   line-height: 1.4;
 }
+/* Once finished (build 011): how it felt, what he did, and tomorrow. */
+.feel-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: #f8e7e3;
+  color: var(--link);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  vertical-align: 2px;
+}
+.recap {
+  margin-top: 14px;
+  padding: 14px 16px 4px;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+}
+.recap-head,
+.next-card {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 12px;
+}
+.label {
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+.recap-head .muted {
+  font-size: 14px;
+}
+.recap-list {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+}
+.recap-item {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 0;
+  border-top: 1px solid var(--line);
+}
+.recap-tick svg {
+  display: block;
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: var(--track);
+  stroke-width: 2.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+.recap-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+.recap-name {
+  font-weight: 600;
+}
+.recap-detail {
+  font-size: 14px;
+  color: var(--muted);
+}
+.recap-weight {
+  font-family: var(--display);
+  font-weight: 600;
+  font-size: 21px;
+}
+.next-card {
+  width: 100%;
+  margin-top: 14px;
+  padding: 14px 16px;
+  min-height: 48px;
+  align-items: center;
+  border-radius: 14px;
+  background: var(--card);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  text-align: left;
+}
+.next-card-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.next-card-arrow {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  fill: none;
+  stroke: var(--track);
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
 .feel-card {
   padding: 16px;
   border-radius: 14px;
