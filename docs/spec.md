@@ -21,6 +21,18 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 007 – alerts (6 Dec 2026)
+
+- Kerry: "A A A" – the **signing key is made by the Worker itself**, once, and kept in the database's private area, so nobody sees or types it (rejected: Kerry making it on her laptop and pasting it into Cloudflare's secrets – her usual way, but a laptop job for each of staging and live); **starting times 7:30am and 7pm**, rest-day message on; **every phone that turns alerts on gets them**.
+- Migration 006: `private.push_key`, `private.push_subscription` (each phone's alert address and keys), `app.alert_settings` (quarter hours only), `private.alert_sent` (one of each kind a day), `private.alert_test` (5 an hour); ten `api` functions. `api.alerts_due` decides and claims: the morning heads-up (ready day) or rest-day message (rest day) from its time for two hours, so a missed run catches up but a late one never sends a morning message at lunchtime; the evening nudge from its time until midnight, only if nothing's ticked and the day's session is still to do. A phone its push service says is gone is forgotten; five failures in a row too.
+- The Worker: `worker/push.js` – Web Push written with Web Crypto (encryption RFC 8291 aes128gcm; signing RFC 8292 VAPID, 12 hours, the app's address as contact); `worker/alerts.js` – the Alerts routes, and the schedule every 15 minutes (one database call to find what's due, one for the key, one to report: well inside the 50-requests-a-run limit).
+- The app: the Alerts tab – This phone (turn on / off; on an iPhone in Safari, how to add it to the Home Screen first; blocked in Settings says so), When (morning heads-up and time, evening nudge and time, rest-day message – saved as they change), Send a test alert. The offline worker shows arriving alerts, and a tap opens the app.
+- Alerts say only the session's name and what to do – nothing personal.
+- Fixed while building (check "an alert route is only ever one of its own", seen failing first): an alert route was looked up by name in a way that would also find names every object has (Semgrep).
+- Checks: 11 database checks (settings, phones, morning window, not late, rest day on and off, evening only if nothing's ticked, Do it tomorrow, results, test limit, the key); 10 Worker checks, including decrypting what's sent as the phone would and with the reference library (http_ece), and verifying the signature; 5 app checks, including an alert arriving and showing (full Chromium – its lightweight headless shell refuses notifications). Run on staging by Claude; every check-file line ok; fingerprint 408 rows, matching.
+- To try on staging: open the app from the Home Screen, Alerts → Turn on alerts → Send a test alert.
+- Status: built and pushed; staging deploys from `main`.
+
 ### Build 006 – fix: the top of each screen sat under the iPhone's status bar (6 Dec 2026)
 
 - Found by Kerry on her iPhone (Home Screen app): Today's heading started under the clock and battery. Installed, the app runs full-screen under a see-through status bar (`viewport-fit=cover`, `black-translucent`). Builds 001–003 had a preview banner at the top that made room for it; build 004 removed the banner and nothing took its place. My miss.

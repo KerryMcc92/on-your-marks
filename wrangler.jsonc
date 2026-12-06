@@ -22,11 +22,14 @@
   // APP_ORIGIN: the app's own address. Passkeys belong to it, and changes are only accepted from pages served from it.
   "vars": { "ENVIRONMENT": "staging", "APP_ORIGIN": "https://on-your-marks-staging.mccullough-kerry.workers.dev" },
   "observability": { "enabled": true },
+  // The alert schedule (build 007): every 15 minutes. Times are in quarter hours, so alerts go on time.
+  "triggers": { "crons": ["*/15 * * * *"] },
   "env": {
     "production": {
       "name": "on-your-marks",
       // APP_ORIGIN for production is set when its address is decided, before launch. Until then sign-in refuses there.
       "vars": { "ENVIRONMENT": "production" },
+      "triggers": { "crons": ["*/15 * * * *"] },
     },
   },
 }

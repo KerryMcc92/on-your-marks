@@ -82,6 +82,18 @@ const DB = await buildDb();
 useDatabaseFactory(() => workerConnection(DB));
 const owner = async (sql, params) => (await DB.query(sql, params)).rows;
 
+/* Build 007: the phones' push services, faked. The Worker's alerts to https://push.example/… land here instead of
+   leaving the machine. */
+const pushed = [];
+const realFetch = globalThis.fetch;
+globalThis.fetch = async (url, init) => {
+  if (String(url).startsWith('https://push.example/')) {
+    pushed.push({ url: String(url), init });
+    return new Response(null, { status: 201 });
+  }
+  return realFetch(url, init);
+};
+
 function serveAsset(p) {
   if (/\/index\.html$/.test(p)) return { status: 307, headers: { Location: p.slice(0, -'index.html'.length) } };
   if (p.endsWith('/')) p += 'index.html';
@@ -168,10 +180,10 @@ async function freshPlan() {
 async function open(
   ctx,
   base,
-  { width = 390, height = 844, serviceWorkers = 'block', signedIn = true, fresh = true } = {},
+  { width = 390, height = 844, serviceWorkers = 'block', signedIn = true, fresh = true, permissions = [] } = {},
 ) {
   if (fresh) await freshPlan();
-  const context = await ctx.browser.newContext({ viewport: { width, height }, serviceWorkers });
+  const context = await ctx.browser.newContext({ viewport: { width, height }, serviceWorkers, permissions });
   if (signedIn) await context.addCookies([await signedInCookie(base)]);
   const page = await context.newPage();
   const problems = [];
@@ -691,6 +703,175 @@ check('Plan: the rest day has nothing to change (build 005)', async (ctx) => {
   await context.close();
   assert(!add, 'Add shows on the rest day');
 });
+
+/* ---------- build 007: alerts ---------- */
+
+/* A pretend phone that can take alerts: notifications allowed, a push service that hands out a made-up address
+   (a real one needs Google's or Apple's push service, which checks can't reach). Keys are real P-256 keys. */
+async function pushReadyPage(context) {
+  await context.addInitScript(() => {
+    let subscription = null;
+    const make = async () => {
+      const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+      const raw = new Uint8Array(await crypto.subtle.exportKey('raw', pair.publicKey));
+      const b64 = (b) =>
+        btoa(String.fromCharCode(...b))
+          .replace(/\+/g, '-')
+          .replace(/\//g, '_')
+          .replace(/=+$/, '');
+      const endpoint = 'https://push.example/send/' + crypto.randomUUID();
+      return {
+        endpoint,
+        toJSON: () => ({ endpoint, keys: { p256dh: b64(raw), auth: b64(crypto.getRandomValues(new Uint8Array(16))) } }),
+        unsubscribe: async () => {
+          subscription = null;
+          return true;
+        },
+      };
+    };
+    const pushManager = {
+      getSubscription: async () => subscription,
+      subscribe: async (options) => {
+        window.__appKey = options.applicationServerKey;
+        subscription = await make();
+        return subscription;
+      },
+    };
+    const reg = { pushManager };
+    window.PushManager = function PushManager() {};
+    Object.defineProperty(navigator, 'serviceWorker', {
+      value: { ready: Promise.resolve(reg), register: async () => reg, addEventListener() {}, controller: null },
+    });
+    window.Notification = { permission: 'default', requestPermission: async () => 'granted' };
+  });
+}
+
+async function openAlerts(ctx) {
+  await freshPlan();
+  await owner('delete from private.push_subscription');
+  await owner('delete from app.alert_settings');
+  await owner('delete from private.alert_test');
+  const context = await ctx.browser.newContext({ viewport: { width: 390, height: 844 }, serviceWorkers: 'block' });
+  await context.addCookies([await signedInCookie(ctx.base)]);
+  await pushReadyPage(context);
+  const page = await context.newPage();
+  const problems = [];
+  page.on('pageerror', (e) => problems.push('script error: ' + e.message));
+  await page.goto(ctx.base + '/');
+  await page.waitForSelector('#today-title:not(:empty)');
+  await page.click('.tab[data-screen="alerts"]');
+  await page.waitForFunction(() => document.getElementById('alerts-phone-status').textContent.length > 0);
+  return { context, page, problems };
+}
+const alertsSay = (page, text) =>
+  page.waitForFunction((t) => document.getElementById('alerts-status').textContent.includes(t), text);
+
+check('Alerts: the starting times show, and a change is saved (build 007)', async (ctx) => {
+  const { context, page, problems } = await openAlerts(ctx);
+  assert(
+    (await page.inputValue('#alert-morning')) === '07:30',
+    'morning: ' + (await page.inputValue('#alert-morning')),
+  );
+  assert((await page.inputValue('#alert-evening')) === '19:00', 'evening');
+  assert(await page.isChecked('#alert-rest'), 'rest-day message off');
+  const label = await page.textContent('#alert-morning option[value="07:30"]');
+  assert(label === '7:30am', 'time words: ' + label);
+  await page.selectOption('#alert-morning', '06:45');
+  await alertsSay(page, 'Saved');
+  const kept = (await owner("select to_char(morning, 'HH24:MI') as m from app.alert_settings"))[0].m;
+  await context.close();
+  assert(kept === '06:45', 'saved as ' + kept);
+  assert(!problems.length, problems.join(' | '));
+});
+
+check('Alerts: turning on this phone, a test alert, turning off (build 007)', async (ctx) => {
+  const { context, page } = await openAlerts(ctx);
+  assert(await page.isVisible('#btn-alerts-on'), 'no Turn on button');
+  await page.click('#btn-alerts-on');
+  await alertsSay(page, 'Alerts are on');
+  assert(await page.isVisible('#btn-alerts-off'), 'no Turn off button');
+  const keyLength = await page.evaluate(() => window.__appKey && window.__appKey.length);
+  assert(keyLength === 65, 'the app’s public key was not handed to the phone: ' + keyLength);
+  const phones = (await owner('select count(*)::int as n from private.push_subscription'))[0].n;
+  assert(phones === 1, phones + ' phones saved');
+  const before = pushed.length;
+  await page.click('#btn-alerts-test');
+  await alertsSay(page, 'Sent');
+  assert(pushed.length === before + 1, 'nothing reached the push service');
+  const sent = pushed.at(-1);
+  assert(sent.init.headers['Content-Encoding'] === 'aes128gcm', 'not encrypted');
+  assert(/^vapid t=/.test(sent.init.headers.Authorization), 'not signed');
+  await page.click('#btn-alerts-off');
+  await alertsSay(page, 'Alerts are off');
+  const left = (await owner('select count(*)::int as n from private.push_subscription'))[0].n;
+  await context.close();
+  assert(left === 0, left + ' phones still saved');
+});
+
+check('Alerts: a test with no phone turned on says what to do (build 007)', async (ctx) => {
+  const { context, page } = await openAlerts(ctx);
+  await page.click('#btn-alerts-test');
+  await alertsSay(page, 'Turn on alerts');
+  await context.close();
+});
+
+check('Alerts: on an iPhone in Safari (not the Home Screen app), it shows how to add it (build 007)', async (ctx) => {
+  const context = await ctx.browser.newContext({
+    viewport: { width: 390, height: 844 },
+    userAgent:
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Mobile/15E148 Safari/604.1',
+  });
+  await context.addCookies([await signedInCookie(ctx.base)]);
+  const page = await context.newPage();
+  await page.goto(ctx.base + '/');
+  await page.waitForSelector('#today-title:not(:empty)');
+  await page.click('.tab[data-screen="alerts"]');
+  await page.waitForFunction(() => !document.getElementById('alerts-home-guide').hidden);
+  const turnOn = await page.isVisible('#btn-alerts-on');
+  const words = await page.textContent('#alerts-home-guide');
+  await context.close();
+  assert(!turnOn, 'Turn on shows where it can’t work');
+  assert(/Add to Home Screen/.test(words), 'guide: ' + words);
+});
+
+check(
+  'Alerts: an alert arriving shows on the phone with its words (build 007)',
+  async (ctx) => {
+    // Chromium's lightweight "headless shell" refuses notifications, so this check uses the full browser.
+    const full = await chromium.launch({ channel: 'chromium' });
+    const { context, page } = await open({ browser: full }, ctx.base, {
+      serviceWorkers: 'allow',
+      permissions: ['notifications'],
+    });
+    await page.evaluate(() => navigator.serviceWorker.ready);
+    const cdp = await context.newCDPSession(page);
+    const registrations = [];
+    cdp.on('ServiceWorker.workerRegistrationUpdated', (e) => registrations.push(...e.registrations));
+    await cdp.send('ServiceWorker.enable');
+    await page.waitForTimeout(300);
+    const reg = registrations.find((r) => r.scopeURL.startsWith(ctx.base) && !r.isDeleted);
+    assert(reg, 'no offline worker registered');
+    await cdp.send('ServiceWorker.deliverPushMessage', {
+      origin: ctx.base,
+      registrationId: reg.registrationId,
+      data: JSON.stringify({ title: 'On your marks…', body: 'Strength A – Legs, hips & bone.', tag: 'morning' }),
+    });
+    let shown = [];
+    for (let i = 0; i < 30 && !shown.length; i++) {
+      await page.waitForTimeout(100);
+      shown = await page.evaluate(async () =>
+        (await (await navigator.serviceWorker.ready).getNotifications()).map((n) => [n.title, n.body, n.tag]),
+      );
+    }
+    await context.close();
+    await full.close();
+    assert(
+      JSON.stringify(shown[0]) === JSON.stringify(['On your marks…', 'Strength A – Legs, hips & bone.', 'morning']),
+      'shown: ' + JSON.stringify(shown),
+    );
+  },
+  { webkit: false }, // Chromium's test tools deliver the alert
+);
 
 /* ---------- build 003: signing in ---------- */
 

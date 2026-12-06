@@ -1,8 +1,23 @@
 {
-  "savedAt": "2026-12-06T15:42:54.111Z",
-  "n": 313,
-  "hash": "904fdfed7291f16f3fd162904ff20b6c",
+  "savedAt": "2026-12-06T16:10:04.869Z",
+  "n": 408,
+  "hash": "2d7be47c097a030dc4292887f44a7fb5",
   "rows": [
+    [
+      "column",
+      "app.alert_settings.evening",
+      "time without time zone notnull=true default='19:00:00'::time without time zone"
+    ],
+    ["column", "app.alert_settings.evening_on", "boolean notnull=true default=true"],
+    [
+      "column",
+      "app.alert_settings.morning",
+      "time without time zone notnull=true default='07:30:00'::time without time zone"
+    ],
+    ["column", "app.alert_settings.morning_on", "boolean notnull=true default=true"],
+    ["column", "app.alert_settings.person_id", "uuid notnull=true"],
+    ["column", "app.alert_settings.rest_on", "boolean notnull=true default=true"],
+    ["column", "app.alert_settings.updated_at", "timestamp with time zone notnull=true default=now()"],
     ["column", "app.item_log.done", "boolean notnull=true default=false"],
     ["column", "app.item_log.item_id", "uuid notnull=true"],
     ["column", "app.item_log.name", "text notnull=true"],
@@ -61,6 +76,12 @@
     ["column", "app.session_template.position", "smallint notnull=true"],
     ["column", "app.session_template.title", "text notnull=true"],
     ["column", "app.session_template.warmup", "text notnull=false"],
+    ["column", "private.alert_sent.kind", "text notnull=true"],
+    ["column", "private.alert_sent.local_date", "date notnull=true"],
+    ["column", "private.alert_sent.person_id", "uuid notnull=true"],
+    ["column", "private.alert_sent.sent_at", "timestamp with time zone notnull=true default=now()"],
+    ["column", "private.alert_test.at", "timestamp with time zone notnull=true default=now()"],
+    ["column", "private.alert_test.person_id", "uuid notnull=true"],
     ["column", "private.challenge.challenge", "text notnull=true"],
     [
       "column",
@@ -81,6 +102,18 @@
     ["column", "private.passkey.public_key", "text notnull=true"],
     ["column", "private.passkey.revoked_at", "timestamp with time zone notnull=false"],
     ["column", "private.passkey.transports", "text[] notnull=true default='{}'::text[]"],
+    ["column", "private.push_key.created_at", "timestamp with time zone notnull=true default=now()"],
+    ["column", "private.push_key.id", "smallint notnull=true default=1"],
+    ["column", "private.push_key.private_jwk", "jsonb notnull=true"],
+    ["column", "private.push_key.public_key", "text notnull=true"],
+    ["column", "private.push_subscription.auth", "text notnull=true"],
+    ["column", "private.push_subscription.created_at", "timestamp with time zone notnull=true default=now()"],
+    ["column", "private.push_subscription.endpoint", "text notnull=true"],
+    ["column", "private.push_subscription.failures", "smallint notnull=true default=0"],
+    ["column", "private.push_subscription.id", "uuid notnull=true default=gen_random_uuid()"],
+    ["column", "private.push_subscription.last_ok_at", "timestamp with time zone notnull=false"],
+    ["column", "private.push_subscription.p256dh", "text notnull=true"],
+    ["column", "private.push_subscription.person_id", "uuid notnull=true"],
     ["column", "private.session.created_at", "timestamp with time zone notnull=true default=now()"],
     [
       "column",
@@ -97,6 +130,22 @@
     ["column", "private.setup_code.id", "uuid notnull=true default=gen_random_uuid()"],
     ["column", "private.setup_code.person_id", "uuid notnull=true"],
     ["column", "private.setup_code.used_at", "timestamp with time zone notnull=false"],
+    [
+      "constraint",
+      "app.alert_settings.alert_settings_evening_check",
+      "CHECK (((((EXTRACT(minute FROM evening))::integer % 15) = 0) AND (EXTRACT(second FROM evening) = (0)::numeric)))"
+    ],
+    [
+      "constraint",
+      "app.alert_settings.alert_settings_morning_check",
+      "CHECK (((((EXTRACT(minute FROM morning))::integer % 15) = 0) AND (EXTRACT(second FROM morning) = (0)::numeric)))"
+    ],
+    [
+      "constraint",
+      "app.alert_settings.alert_settings_person_id_fkey",
+      "FOREIGN KEY (person_id) REFERENCES app.person(id) ON DELETE CASCADE"
+    ],
+    ["constraint", "app.alert_settings.alert_settings_pkey", "PRIMARY KEY (person_id)"],
     ["constraint", "app.item_log.item_log_item_id_fkey", "FOREIGN KEY (item_id) REFERENCES app.plan_item(id)"],
     ["constraint", "app.item_log.item_log_name_check", "CHECK (((length(name) >= 1) AND (length(name) <= 60)))"],
     ["constraint", "app.item_log.item_log_pkey", "PRIMARY KEY (session_log_id, item_id)"],
@@ -256,6 +305,22 @@
       "CHECK (((length(title) >= 1) AND (length(title) <= 60)))"
     ],
     ["constraint", "app.session_template.session_template_warmup_check", "CHECK ((length(warmup) <= 200))"],
+    [
+      "constraint",
+      "private.alert_sent.alert_sent_kind_check",
+      "CHECK ((kind = ANY (ARRAY['morning'::text, 'evening'::text, 'rest'::text])))"
+    ],
+    [
+      "constraint",
+      "private.alert_sent.alert_sent_person_id_fkey",
+      "FOREIGN KEY (person_id) REFERENCES app.person(id) ON DELETE CASCADE"
+    ],
+    ["constraint", "private.alert_sent.alert_sent_pkey", "PRIMARY KEY (person_id, local_date, kind)"],
+    [
+      "constraint",
+      "private.alert_test.alert_test_person_id_fkey",
+      "FOREIGN KEY (person_id) REFERENCES app.person(id) ON DELETE CASCADE"
+    ],
     ["constraint", "private.challenge.challenge_challenge_check", "CHECK ((challenge ~ '^[A-Za-z0-9_-]{43}$'::text))"],
     [
       "constraint",
@@ -298,6 +363,36 @@
       "CHECK (((public_key ~ '^[A-Za-z0-9_-]+$'::text) AND ((length(public_key) >= 20) AND (length(public_key) <= 1400))))"
     ],
     ["constraint", "private.passkey.passkey_transports_check", "CHECK ((cardinality(transports) <= 8))"],
+    ["constraint", "private.push_key.push_key_id_check", "CHECK ((id = 1))"],
+    ["constraint", "private.push_key.push_key_pkey", "PRIMARY KEY (id)"],
+    [
+      "constraint",
+      "private.push_key.push_key_private_jwk_check",
+      "CHECK (((private_jwk ? 'd'::text) AND ((private_jwk ->> 'crv'::text) = 'P-256'::text)))"
+    ],
+    ["constraint", "private.push_key.push_key_public_key_check", "CHECK ((public_key ~ '^[A-Za-z0-9_-]{87}$'::text))"],
+    [
+      "constraint",
+      "private.push_subscription.push_subscription_auth_check",
+      "CHECK ((auth ~ '^[A-Za-z0-9_-]{22}$'::text))"
+    ],
+    [
+      "constraint",
+      "private.push_subscription.push_subscription_endpoint_check",
+      "CHECK (((endpoint ~ '^https://'::text) AND (length(endpoint) <= 1000)))"
+    ],
+    ["constraint", "private.push_subscription.push_subscription_endpoint_key", "UNIQUE (endpoint)"],
+    [
+      "constraint",
+      "private.push_subscription.push_subscription_p256dh_check",
+      "CHECK ((p256dh ~ '^[A-Za-z0-9_-]{87}$'::text))"
+    ],
+    [
+      "constraint",
+      "private.push_subscription.push_subscription_person_id_fkey",
+      "FOREIGN KEY (person_id) REFERENCES app.person(id) ON DELETE CASCADE"
+    ],
+    ["constraint", "private.push_subscription.push_subscription_pkey", "PRIMARY KEY (id)"],
     [
       "constraint",
       "private.session.session_person_id_fkey",
@@ -311,6 +406,26 @@
       "FOREIGN KEY (person_id) REFERENCES app.person(id) ON DELETE CASCADE"
     ],
     ["constraint", "private.setup_code.setup_code_pkey", "PRIMARY KEY (id)"],
+    [
+      "function",
+      "api.alert_settings(token text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=a588f874c82e8cd0fe073ba55ecb8d48"
+    ],
+    [
+      "function",
+      "api.alert_settings_save(token text, settings jsonb)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=47672aff1d4351f3ade5f47f44819c08"
+    ],
+    [
+      "function",
+      "api.alert_test(token text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=344e19c92b2f9787e6eb65678546d588"
+    ],
+    [
+      "function",
+      "api.alerts_due(at timestamp with time zone)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=f0c517323c42ab5e71636fb224f1ba66"
+    ],
     [
       "function",
       "api.challenge_take(challenge_id uuid, wanted_kind text)",
@@ -373,6 +488,36 @@
     ],
     [
       "function",
+      "api.push_key_save(public_key text, private_jwk jsonb)",
+      "returns text definer=true volatile=v config=search_path=\"\" code=7d123619c56bb64b7ad9948f9f7cea99"
+    ],
+    [
+      "function",
+      "api.push_public_key()",
+      "returns text definer=true volatile=s config=search_path=\"\" code=e59c8012006ae63d1512e1a0ecac7305"
+    ],
+    [
+      "function",
+      "api.push_results(results jsonb)",
+      "returns void definer=true volatile=v config=search_path=\"\" code=2df5cb64a5db3e8c7814ef619c429a1e"
+    ],
+    [
+      "function",
+      "api.push_signing_key()",
+      "returns jsonb definer=true volatile=s config=search_path=\"\" code=8e8e13e20eb704948fe91cb604e6a32b"
+    ],
+    [
+      "function",
+      "api.push_subscribe(token text, endpoint text, p256dh text, auth text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=3c118ced46315a776fd2f592d8cfbfde"
+    ],
+    [
+      "function",
+      "api.push_unsubscribe(token text, endpoint text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=e072e534815058b42e805a07c5971146"
+    ],
+    [
+      "function",
       "api.set_weight(token text, item uuid, kg numeric)",
       "returns jsonb definer=true volatile=v config=search_path=\"\" code=79bc3f9d9b9d8e20ee8ea65f2bf1b0da"
     ],
@@ -428,6 +573,11 @@
     ],
     [
       "function",
+      "private.alert_settings_json(who uuid)",
+      "returns jsonb definer=false volatile=v config=search_path=\"\" code=70a9ff6949709420afc14936b3cdc7c3"
+    ],
+    [
+      "function",
       "private.check_token(token text)",
       "returns void definer=false volatile=i config=search_path=\"\" code=b0ee3db99582b3e8b9887027454f673e"
     ],
@@ -473,6 +623,11 @@
     ],
     [
       "function",
+      "private.phones_for(who uuid)",
+      "returns jsonb definer=false volatile=s config=search_path=\"\" code=2a4895efc33af2f68409c6aba144f04d"
+    ],
+    [
+      "function",
       "private.plan_for(who uuid)",
       "returns jsonb definer=false volatile=v config=search_path=\"\" code=24ab817d8c397002bec79d09256f05ed"
     ],
@@ -490,6 +645,11 @@
       "function",
       "private.session_changed(who uuid, pos smallint)",
       "returns boolean definer=false volatile=s config=search_path=\"\" code=ec76effa3115e8c9fcdff5d142f0ff5a"
+    ],
+    [
+      "function",
+      "private.settings_for(who uuid)",
+      "returns app.alert_settings definer=false volatile=v config=search_path=\"\" code=55e363c94e7baf3c09f215db2c31724b"
     ],
     [
       "function",
@@ -516,6 +676,14 @@
       "private.todays_item(who uuid, item uuid)",
       "returns app.plan_item definer=false volatile=v config=search_path=\"\" code=4a308f14cdf24b8e04cde838efb5b270"
     ],
+    ["grant", "function api.alert_settings(token text) to owner", "EXECUTE"],
+    ["grant", "function api.alert_settings(token text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.alert_settings_save(token text, settings jsonb) to owner", "EXECUTE"],
+    ["grant", "function api.alert_settings_save(token text, settings jsonb) to oym_worker", "EXECUTE"],
+    ["grant", "function api.alert_test(token text) to owner", "EXECUTE"],
+    ["grant", "function api.alert_test(token text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.alerts_due(at timestamp with time zone) to owner", "EXECUTE"],
+    ["grant", "function api.alerts_due(at timestamp with time zone) to oym_worker", "EXECUTE"],
     ["grant", "function api.challenge_take(challenge_id uuid, wanted_kind text) to owner", "EXECUTE"],
     ["grant", "function api.challenge_take(challenge_id uuid, wanted_kind text) to oym_worker", "EXECUTE"],
     ["grant", "function api.do_it_today(token text) to owner", "EXECUTE"],
@@ -540,6 +708,18 @@
     ["grant", "function api.plan_save(token text, item uuid, pos smallint, rnd smallint to oym_worker", "EXECUTE"],
     ["grant", "function api.plan_session(token text, pos smallint, rnd smallint) to owner", "EXECUTE"],
     ["grant", "function api.plan_session(token text, pos smallint, rnd smallint) to oym_worker", "EXECUTE"],
+    ["grant", "function api.push_key_save(public_key text, private_jwk jsonb) to owner", "EXECUTE"],
+    ["grant", "function api.push_key_save(public_key text, private_jwk jsonb) to oym_worker", "EXECUTE"],
+    ["grant", "function api.push_public_key() to owner", "EXECUTE"],
+    ["grant", "function api.push_public_key() to oym_worker", "EXECUTE"],
+    ["grant", "function api.push_results(results jsonb) to owner", "EXECUTE"],
+    ["grant", "function api.push_results(results jsonb) to oym_worker", "EXECUTE"],
+    ["grant", "function api.push_signing_key() to owner", "EXECUTE"],
+    ["grant", "function api.push_signing_key() to oym_worker", "EXECUTE"],
+    ["grant", "function api.push_subscribe(token text, endpoint text, p256dh text, auth to owner", "EXECUTE"],
+    ["grant", "function api.push_subscribe(token text, endpoint text, p256dh text, auth to oym_worker", "EXECUTE"],
+    ["grant", "function api.push_unsubscribe(token text, endpoint text) to owner", "EXECUTE"],
+    ["grant", "function api.push_unsubscribe(token text, endpoint text) to oym_worker", "EXECUTE"],
     ["grant", "function api.set_weight(token text, item uuid, kg numeric) to owner", "EXECUTE"],
     ["grant", "function api.set_weight(token text, item uuid, kg numeric) to oym_worker", "EXECUTE"],
     ["grant", "function api.setup_finish(setup_code_id uuid, credential_id text, public to owner", "EXECUTE"],
@@ -561,6 +741,7 @@
     ["grant", "function api.whoami(token text) to owner", "EXECUTE"],
     ["grant", "function api.whoami(token text) to oym_worker", "EXECUTE"],
     ["grant", "function private.advance(who uuid, from_day date) to owner", "EXECUTE"],
+    ["grant", "function private.alert_settings_json(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.check_token(token text) to owner", "EXECUTE"],
     ["grant", "function private.copy_starting_plan(who uuid, only_position smallint) to owner", "EXECUTE"],
     ["grant", "function private.ensure_plan(who uuid) to owner", "EXECUTE"],
@@ -570,10 +751,12 @@
     ["grant", "function private.new_setup_code(display_name text) to owner", "EXECUTE"],
     ["grant", "function private.open_attempt(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.person_for(token text) to owner", "EXECUTE"],
+    ["grant", "function private.phones_for(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.plan_for(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.plan_session_for(who uuid, pos smallint, rnd smallint) to owner", "EXECUTE"],
     ["grant", "function private.revoke_passkeys() to owner", "EXECUTE"],
     ["grant", "function private.session_changed(who uuid, pos smallint) to owner", "EXECUTE"],
+    ["grant", "function private.settings_for(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.settle(who uuid) to owner", "EXECUTE"],
     ["grant", "function private.sha256_text(value text) to owner", "EXECUTE"],
     ["grant", "function private.tidy() to owner", "EXECUTE"],
@@ -583,6 +766,7 @@
     ["grant", "schema api to oym_worker", "USAGE"],
     ["grant", "schema app to owner", "CREATE,USAGE"],
     ["grant", "schema private to owner", "CREATE,USAGE"],
+    ["grant", "table app.alert_settings to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table app.item_log to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table app.item_template to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table app.person to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
@@ -594,9 +778,17 @@
       "table app.session_template to owner",
       "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"
     ],
+    ["grant", "table private.alert_sent to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    ["grant", "table private.alert_test to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table private.challenge to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table private.migrations to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     ["grant", "table private.passkey to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    ["grant", "table private.push_key to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    [
+      "grant",
+      "table private.push_subscription to owner",
+      "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"
+    ],
     ["grant", "table private.session to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
     [
       "grant",
@@ -604,6 +796,11 @@
       "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"
     ],
     ["grant", "table private.setup_code to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    [
+      "index",
+      "app.alert_settings_pkey",
+      "CREATE UNIQUE INDEX alert_settings_pkey ON app.alert_settings USING btree (person_id)"
+    ],
     ["index", "app.item_log_name", "CREATE INDEX item_log_name ON app.item_log USING btree (name)"],
     [
       "index",
@@ -644,6 +841,12 @@
       "app.session_template_pkey",
       "CREATE UNIQUE INDEX session_template_pkey ON app.session_template USING btree (\"position\")"
     ],
+    [
+      "index",
+      "private.alert_sent_pkey",
+      "CREATE UNIQUE INDEX alert_sent_pkey ON private.alert_sent USING btree (person_id, local_date, kind)"
+    ],
+    ["index", "private.alert_test_at", "CREATE INDEX alert_test_at ON private.alert_test USING btree (person_id, at)"],
     ["index", "private.challenge_pkey", "CREATE UNIQUE INDEX challenge_pkey ON private.challenge USING btree (id)"],
     [
       "index",
@@ -655,6 +858,17 @@
       "private.passkey_pkey",
       "CREATE UNIQUE INDEX passkey_pkey ON private.passkey USING btree (credential_id)"
     ],
+    ["index", "private.push_key_pkey", "CREATE UNIQUE INDEX push_key_pkey ON private.push_key USING btree (id)"],
+    [
+      "index",
+      "private.push_subscription_endpoint_key",
+      "CREATE UNIQUE INDEX push_subscription_endpoint_key ON private.push_subscription USING btree (endpoint)"
+    ],
+    [
+      "index",
+      "private.push_subscription_pkey",
+      "CREATE UNIQUE INDEX push_subscription_pkey ON private.push_subscription USING btree (id)"
+    ],
     ["index", "private.session_pkey", "CREATE UNIQUE INDEX session_pkey ON private.session USING btree (token_hash)"],
     ["index", "private.setup_attempt_at", "CREATE INDEX setup_attempt_at ON private.setup_attempt USING btree (at)"],
     [
@@ -663,6 +877,7 @@
       "CREATE UNIQUE INDEX setup_code_code_hash_key ON private.setup_code USING btree (code_hash)"
     ],
     ["index", "private.setup_code_pkey", "CREATE UNIQUE INDEX setup_code_pkey ON private.setup_code USING btree (id)"],
+    ["table", "app.alert_settings", "kind=r rls=true force=false"],
     ["table", "app.item_log", "kind=r rls=true force=false"],
     ["table", "app.item_template", "kind=r rls=true force=false"],
     ["table", "app.person", "kind=r rls=true force=false"],
@@ -670,9 +885,13 @@
     ["table", "app.progress", "kind=r rls=true force=false"],
     ["table", "app.session_log", "kind=r rls=true force=false"],
     ["table", "app.session_template", "kind=r rls=true force=false"],
+    ["table", "private.alert_sent", "kind=r rls=true force=false"],
+    ["table", "private.alert_test", "kind=r rls=true force=false"],
     ["table", "private.challenge", "kind=r rls=true force=false"],
     ["table", "private.migrations", "kind=r rls=true force=false"],
     ["table", "private.passkey", "kind=r rls=true force=false"],
+    ["table", "private.push_key", "kind=r rls=true force=false"],
+    ["table", "private.push_subscription", "kind=r rls=true force=false"],
     ["table", "private.session", "kind=r rls=true force=false"],
     ["table", "private.setup_attempt", "kind=r rls=true force=false"],
     ["table", "private.setup_code", "kind=r rls=true force=false"]

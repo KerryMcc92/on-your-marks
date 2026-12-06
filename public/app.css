@@ -694,6 +694,54 @@ a:focus-visible {
   font-weight: 600;
 }
 
+/* Alerts (build 007). */
+.card {
+  padding: 14px 16px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--card);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.card-title {
+  margin: 0;
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 22px;
+}
+.home-guide {
+  margin: 0;
+  padding-left: 22px;
+  font-size: 15px;
+  line-height: 1.5;
+}
+.alert-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.alert-row select {
+  min-height: 44px;
+  padding: 0 10px;
+  border: 1.5px solid #8a8276;
+  border-radius: 10px;
+  background: var(--ground);
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 16px;
+}
+.alert-row select:disabled {
+  opacity: 0.5;
+}
+.small-note {
+  display: block;
+  font-size: 13px;
+  font-weight: 400;
+  color: var(--muted);
+}
+
 .plain-head {
   padding: calc(28px + env(safe-area-inset-top)) 24px 12px;
 }

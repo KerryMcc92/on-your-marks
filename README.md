@@ -9,7 +9,7 @@ Built and looked after by Kerry. The standing rules for any AI or developer are 
 | Folder / file | What it is |
 | --- | --- |
 | `public/` | The app itself – published exactly as it is. `index.html` (every screen), `app.js` (start-up, tabs, offline copy), `parts/` (the screens and helpers), `app.css`, `sw.js` (offline copy), `manifest.json`, `icons/`, `fonts/` (self-hosted), `_headers` (security headers), `404.html`, `robots.txt` |
-| `worker/` | The Cloudflare Worker: serves the app, answers `/api/…` (`auth.js` signing in, `today.js` the Today screen, `plan.js` the Plan screen, `db.js` the database), and (from build 006) sends the alerts on a schedule |
+| `worker/` | The Cloudflare Worker: serves the app, answers `/api/…` (`auth.js` signing in, `today.js` the Today screen, `plan.js` the Plan screen, `alerts.js` and `push.js` alerts, `db.js` the database), and (from build 006) sends the alerts on a schedule |
 | `wrangler.jsonc` | Cloudflare settings. A plain deploy goes to **staging**; production only with `--env production` |
 | `db/` | The database: `migrations/` (numbered, run in order), `checks/` (a read-only check file per migration – every line must say ok – and `staging-fingerprint.json`), `fingerprint.sql` (section 6) |
 | `tests/` | The checks (section 3) |
@@ -20,6 +20,7 @@ Built and looked after by Kerry. The standing rules for any AI or developer are 
 
 ## 2. How it fits together
 
+- **Alerts (build 007):** every 15 minutes the Worker's schedule (`wrangler.jsonc`, triggers) asks the database what's due (`api.alerts_due`, which claims each alert so it's never sent twice), encrypts each one for the phone it's going to and signs it (`worker/push.js`: Web Push, RFC 8291 and 8292), and reports back. The signing key is made by the Worker the first time it's needed and kept in the database's private area – nobody sees or types it. On iPhone, alerts need the app on the Home Screen; the Alerts tab explains.
 - **The Plan (build 005):** Mark's own copy of the plan (`app.plan_item`), made from the starting plan (`app.item_template`, never changed) the first time it's needed; Today reads it. He can edit, add, remove and move exercises for this round or every round, and restore one session or the whole plan.
 - **Today (build 004):** the database knows where Mark is – round 1–4, session 1–6, lap – and what he has ticked and lifted. The app asks `/api/today` and redraws from the answer; each tap (tick, weight, Finished + how it felt, Do it tomorrow, Skip) sends one change and gets the whole screen back. The next session appears the next morning (UK time); a rest day ticks itself off once its day has passed; the cycle never moves just because a day passes.
 

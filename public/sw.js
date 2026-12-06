@@ -9,7 +9,7 @@
    - A new version installs and waits. The app offers "A new version is ready" and sends SKIP_WAITING when Mark
      taps Refresh, so nothing reloads underneath him. */
 
-const CACHE = 'on-your-marks-v006';
+const CACHE = 'on-your-marks-v007';
 
 /* Every file the app needs to open with no signal. A check fails if a file in public/ is missing from here
    (other than this worker itself, the font licences, robots.txt, 404.html and _headers). */
@@ -18,6 +18,7 @@ const SHELL = [
   '/app.css',
   '/app.js',
   '/parts/account.js',
+  '/parts/alerts.js',
   '/parts/core.js',
   '/parts/passkey.js',
   '/parts/plan.js',
@@ -72,5 +73,36 @@ self.addEventListener('fetch', (event) => {
           .match(request.mode === 'navigate' ? '/' : request, { cacheName: CACHE })
           .then((saved) => saved || Response.error()),
       ),
+  );
+});
+
+/* Alerts (build 007): show what the Worker sent; a tap opens the app (or brings it to the front). */
+self.addEventListener('push', (event) => {
+  let message = { title: 'On Your Marks', body: '' };
+  try {
+    message = { ...message, ...event.data.json() };
+  } catch {
+    /* an empty or unreadable alert still shows the app's name */
+  }
+  event.waitUntil(
+    self.registration.showNotification(String(message.title).slice(0, 80), {
+      body: String(message.body).slice(0, 200),
+      tag: typeof message.tag === 'string' ? message.tag : 'oym',
+      icon: '/icons/icon-192.png',
+      badge: '/icons/icon-192.png',
+      data: { url: '/' },
+    }),
+  );
+});
+
+self.addEventListener('notificationclick', (event) => {
+  event.notification.close();
+  event.waitUntil(
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((windows) => {
+      for (const w of windows) {
+        if (new URL(w.url).origin === self.location.origin) return w.focus();
+      }
+      return self.clients.openWindow('/');
+    }),
   );
 });

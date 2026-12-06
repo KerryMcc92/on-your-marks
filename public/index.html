@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="oym-build" content="006" />
+    <meta name="oym-build" content="007" />
     <meta name="theme-color" content="#B83A25" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -184,11 +184,53 @@
         <header class="plain-head">
           <span class="brand brand-red">ON YOUR MARKS</span>
           <h1 class="title" id="alerts-title">Alerts</h1>
-          <p class="muted">Morning, evening and rest-day alerts arrive in a later build.</p>
+          <p class="muted">
+            A heads-up each morning, and a nudge in the evening if the day's session is still waiting.
+          </p>
         </header>
-        <div class="account">
-          <p class="muted">Signed in as <span id="account-name">Mark</span></p>
-          <button type="button" class="btn-outline" id="btn-signout">Sign out</button>
+        <div class="plan-body">
+          <div class="card">
+            <h2 class="card-title">This phone</h2>
+            <p class="muted" id="alerts-phone-status"></p>
+            <ol class="home-guide" id="alerts-home-guide" hidden>
+              <li>In Safari, tap Share (the square with an arrow).</li>
+              <li>Choose Add to Home Screen, then Add.</li>
+              <li>Open On Your Marks from your Home Screen and come back to Alerts.</li>
+            </ol>
+            <button type="button" class="btn-primary" id="btn-alerts-on" hidden>Turn on alerts</button>
+            <button type="button" class="btn-outline btn-wide" id="btn-alerts-off" hidden>
+              Turn off on this phone
+            </button>
+          </div>
+          <div class="card">
+            <h2 class="card-title">When</h2>
+            <div class="alert-row">
+              <label class="check-row" for="alert-morning-on">
+                <input id="alert-morning-on" type="checkbox" />
+                Morning heads-up
+              </label>
+              <select id="alert-morning" aria-label="Morning heads-up time"></select>
+            </div>
+            <div class="alert-row">
+              <label class="check-row" for="alert-evening-on">
+                <input id="alert-evening-on" type="checkbox" />
+                <span>Evening nudge<span class="small-note">only if nothing's ticked</span></span>
+              </label>
+              <select id="alert-evening" aria-label="Evening nudge time"></select>
+            </div>
+            <div class="alert-row">
+              <label class="check-row" for="alert-rest">
+                <input id="alert-rest" type="checkbox" />
+                Rest-day message
+              </label>
+            </div>
+          </div>
+          <button type="button" class="btn-outline btn-wide" id="btn-alerts-test">Send a test alert</button>
+          <p class="status" id="alerts-status" role="status"></p>
+          <div class="account">
+            <p class="muted">Signed in as <span id="account-name">Mark</span></p>
+            <button type="button" class="btn-outline" id="btn-signout">Sign out</button>
+          </div>
         </div>
       </section>
 
@@ -221,7 +263,7 @@
         <span>A new version is ready.</span>
         <button type="button" id="update-refresh">Refresh</button>
       </div>
-      <p class="build-stamp">Build <span id="build-stamp">006</span></p>
+      <p class="build-stamp">Build <span id="build-stamp">007</span></p>
     </div>
   </body>
 </html>

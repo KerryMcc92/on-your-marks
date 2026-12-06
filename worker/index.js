@@ -29,6 +29,7 @@ import {
 } from './auth.js';
 import { TODAY_ROUTES, todayRoute } from './today.js';
 import { PLAN_ROUTES, planRoute } from './plan.js';
+import { ALERT_ROUTES, alertRoute, runAlerts } from './alerts.js';
 
 const API_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -56,11 +57,12 @@ async function databaseHealth(env) {
   }
 }
 
-/* Signing in (build 003), Today (build 004) and the Plan (build 005). Each route and its method; a POST changes something, so its Origin
+/* Signing in (build 003), Today (build 004), the Plan (build 005) and Alerts (build 007). Each route and its method; a POST changes something, so its Origin
    must be the app's. */
 const ROUTES = {
   ...TODAY_ROUTES,
   ...PLAN_ROUTES,
+  ...ALERT_ROUTES,
   '/api/me': 'GET',
   '/api/setup/start': 'POST',
   '/api/setup/finish': 'POST',
@@ -89,6 +91,8 @@ async function signedInRoute(request, env, path) {
   }
   if (path === '/api/signin/start') return json(await signinStart(sql, env));
   if (Object.hasOwn(PLAN_ROUTES, path)) return json(await planRoute(sql, env, request, path, await readJson(request)));
+  if (Object.hasOwn(ALERT_ROUTES, path))
+    return json(await alertRoute(sql, env, request, path, await readJson(request)));
   if (Object.hasOwn(TODAY_ROUTES, path)) {
     const body = method === 'POST' ? await readJson(request) : {};
     return json(await todayRoute(sql, env, request, path, body));
@@ -121,6 +125,14 @@ async function api(request, env, url) {
 }
 
 export default {
+  /* The alert schedule (build 007): every 15 minutes (wrangler.jsonc, triggers). Never lets a failure escape:
+     the next run simply tries again, and nothing it sends is claimed twice. */
+  async scheduled(event, env, ctx) {
+    const sql = database(env);
+    if (!sql || !env.APP_ORIGIN) return;
+    ctx.waitUntil(runAlerts(sql, env).catch(() => {}));
+  },
+
   async fetch(request, env) {
     const url = new URL(request.url);
     if (url.pathname.startsWith('/api/')) {

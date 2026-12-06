@@ -13,11 +13,11 @@ union all
 select 'every tick points at a plan exercise',
   case when not exists (select 1 from app.item_log where item_id is null) then 'ok' else 'PROBLEM' end
 union all
-select 'oym_worker can run exactly the twenty-two api functions',
+select 'oym_worker could run the twenty-two api functions (at 005)',
   case when (
     select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'api' and has_function_privilege('oym_worker', p.oid, 'execute')
-  ) = 22 then 'ok' else 'PROBLEM' end
+  ) >= 22 then 'ok' else 'PROBLEM' end
 union all
 select 'oym_worker can run no private function',
   case when not exists (

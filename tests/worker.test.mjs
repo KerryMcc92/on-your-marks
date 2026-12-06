@@ -330,3 +330,211 @@ test('the Plan refuses odd requests before the database (build 005)', async () =
   }
   assert.equal(seen.queries.length, 0);
 });
+
+/* ---------- build 007: alerts ---------- */
+
+import { encryptFor, fromBase64url, makeSigningKey, sendTo, toBase64url, vapidToken } from '../worker/push.js';
+import { runAlerts } from '../worker/alerts.js';
+
+/** A pretend phone: its own keys, as a real browser would make them, and a way to read what it's sent. */
+async function pretendPhone(endpoint = 'https://push.example/send/abc') {
+  const pair = await crypto.subtle.generateKey({ name: 'ECDH', namedCurve: 'P-256' }, true, ['deriveBits']);
+  const p256dh = toBase64url(await crypto.subtle.exportKey('raw', pair.publicKey));
+  const auth = toBase64url(crypto.getRandomValues(new Uint8Array(16)));
+  const hkdf = async (salt, ikm, info, n) =>
+    new Uint8Array(
+      await crypto.subtle.deriveBits(
+        { name: 'HKDF', hash: 'SHA-256', salt, info },
+        await crypto.subtle.importKey('raw', ikm, 'HKDF', false, ['deriveBits']),
+        n * 8,
+      ),
+    );
+  const te = new TextEncoder();
+  async function read(body) {
+    const b = new Uint8Array(body);
+    const salt = b.slice(0, 16);
+    const idlen = b[20];
+    const asPublic = b.slice(21, 21 + idlen);
+    const sealed = b.slice(21 + idlen);
+    const theirs = await crypto.subtle.importKey('raw', asPublic, { name: 'ECDH', namedCurve: 'P-256' }, false, []);
+    const shared = new Uint8Array(
+      await crypto.subtle.deriveBits({ name: 'ECDH', public: theirs }, pair.privateKey, 256),
+    );
+    const uaPublic = fromBase64url(p256dh);
+    const info = new Uint8Array([...te.encode('WebPush: info\0'), ...uaPublic, ...asPublic]);
+    const ikm = await hkdf(fromBase64url(auth), shared, info, 32);
+    const cek = await hkdf(salt, ikm, te.encode('Content-Encoding: aes128gcm\0'), 16);
+    const nonce = await hkdf(salt, ikm, te.encode('Content-Encoding: nonce\0'), 12);
+    const key = await crypto.subtle.importKey('raw', cek, 'AES-GCM', false, ['decrypt']);
+    const plain = new Uint8Array(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: nonce }, key, sealed));
+    assert.equal(plain.at(-1), 2, 'no end-of-message mark');
+    return JSON.parse(new TextDecoder().decode(plain.slice(0, -1)));
+  }
+  return { phone: { id: crypto.randomUUID(), endpoint, p256dh, auth }, read };
+}
+
+test('an alert is encrypted so only that phone can read it (RFC 8291) (build 007)', async () => {
+  const { phone, read } = await pretendPhone();
+  const body = await encryptFor(phone, JSON.stringify({ title: 'On your marks…', body: 'Strength A' }));
+  assert.deepEqual(await read(body), { title: 'On your marks…', body: 'Strength A' });
+  const other = await pretendPhone();
+  await assert.rejects(other.read(body), 'another phone could read it');
+});
+
+test('each request is signed with the app’s key for that push service, 12 hours at most (VAPID) (build 007)', async () => {
+  const key = await makeSigningKey();
+  assert.match(key.publicKey, /^[A-Za-z0-9_-]{87}$/);
+  const token = await vapidToken('https://push.example/send/abc', key, 'https://oym.test');
+  const [h, c, sig] = token.split('.');
+  const claims = JSON.parse(new TextDecoder().decode(fromBase64url(c)));
+  assert.equal(claims.aud, 'https://push.example');
+  assert.equal(claims.sub, 'https://oym.test');
+  assert.ok(claims.exp > Date.now() / 1000 && claims.exp <= Date.now() / 1000 + 12 * 3600 + 5);
+  const pub = await crypto.subtle.importKey(
+    'raw',
+    fromBase64url(key.publicKey),
+    { name: 'ECDSA', namedCurve: 'P-256' },
+    false,
+    ['verify'],
+  );
+  const good = await crypto.subtle.verify(
+    { name: 'ECDSA', hash: 'SHA-256' },
+    pub,
+    fromBase64url(sig),
+    new TextEncoder().encode(`${h}.${c}`),
+  );
+  assert.ok(good, 'the signature does not check out');
+});
+
+test('sending: the right headers; 410 means the phone is gone (build 007)', async () => {
+  const key = await makeSigningKey();
+  const { phone, read } = await pretendPhone();
+  const seen = [];
+  const fakeFetch = async (url, init) => {
+    seen.push({ url, init });
+    return new Response(null, { status: seen.length === 1 ? 201 : 410 });
+  };
+  const first = await sendTo(phone, { title: 'T', body: 'B', kind: 'morning' }, key, 'https://oym.test', fakeFetch);
+  const second = await sendTo(phone, { title: 'T', body: 'B', kind: 'morning' }, key, 'https://oym.test', fakeFetch);
+  assert.deepEqual(first, { ok: true, gone: false });
+  assert.deepEqual(second, { ok: false, gone: true });
+  const h = seen[0].init.headers;
+  assert.equal(seen[0].url, phone.endpoint);
+  assert.equal(h['Content-Encoding'], 'aes128gcm');
+  assert.match(h.Authorization, new RegExp(`^vapid t=[^,]+, k=${key.publicKey}$`));
+  assert.deepEqual(await read(seen[0].init.body), { title: 'T', body: 'B', tag: 'morning' });
+});
+
+test('the schedule sends what’s due to every phone and reports back, in one go (build 007)', async () => {
+  const key = await makeSigningKey();
+  const a = await pretendPhone('https://push.example/a');
+  const b = await pretendPhone('https://push.example/b');
+  const queries = [];
+  useDatabaseFactory(() => ({
+    query: async (text, params) => {
+      queries.push({ text, params });
+      if (text.includes('alerts_due')) {
+        return [{ v: [{ kind: 'morning', title: 'On your marks…', body: 'Strength A', phones: [a.phone, b.phone] }] }];
+      }
+      if (text.includes('push_signing_key')) return [{ v: key }];
+      return [{ v: null }];
+    },
+  }));
+  const sent = [];
+  const fakeFetch = async (url, init) => {
+    sent.push({ url, init });
+    return new Response(null, { status: url.endsWith('/a') ? 201 : 410 });
+  };
+  const { database } = await import('../worker/db.js');
+  const delivered = await runAlerts(database(signinEnv), signinEnv, fakeFetch);
+  assert.equal(delivered, 1);
+  assert.deepEqual(
+    sent.map((s) => s.url),
+    ['https://push.example/a', 'https://push.example/b'],
+  );
+  assert.equal((await a.read(sent[0].init.body)).body, 'Strength A');
+  const report = queries.find((q) => q.text.includes('push_results'));
+  assert.deepEqual(JSON.parse(report.params[0]), [
+    { id: a.phone.id, ok: true, gone: false },
+    { id: b.phone.id, ok: false, gone: true },
+  ]);
+  assert.equal(queries.length, 3, 'more database calls than needed: ' + queries.map((q) => q.text));
+});
+
+test('the schedule does nothing – not even fetch the key – when nothing is due (build 007)', async () => {
+  const queries = [];
+  useDatabaseFactory(() => ({
+    query: async (text) => {
+      queries.push(text);
+      return [{ v: [] }];
+    },
+  }));
+  const { database } = await import('../worker/db.js');
+  assert.equal(await runAlerts(database(signinEnv), signinEnv, async () => assert.fail('sent something')), 0);
+  assert.equal(queries.length, 1);
+});
+
+test('the Alerts screen: needs a session; refuses odd settings and addresses before the database (build 007)', async () => {
+  const seen = fakeDatabase([{ v: {} }]);
+  const noCookie = await worker.fetch(
+    new Request(APP + '/api/alerts', { method: 'POST', headers: { Origin: APP }, body: '{}' }),
+    signinEnv,
+  );
+  assert.equal(noCookie.status, 401);
+  for (const [path, body] of [
+    ['/api/alerts/save', { settings: { morning: 7 } }],
+    ['/api/alerts/save', { settings: { restOn: 'yes' } }],
+    ['/api/alerts/subscribe', { endpoint: 'http://push.example/x', keys: { p256dh: 'a', auth: 'b' } }],
+    ['/api/alerts/subscribe', { endpoint: 'https://push.example/x', keys: { p256dh: 'a b', auth: 'b' } }],
+    ['/api/alerts/unsubscribe', { endpoint: 'javascript:alert(1)' }],
+  ]) {
+    const answer = await worker.fetch(
+      new Request(APP + path, { method: 'POST', headers: signedIn, body: JSON.stringify(body) }),
+      signinEnv,
+    );
+    assert.equal(answer.status, 400, path + ' ' + JSON.stringify(body));
+  }
+  assert.equal(seen.queries.length, 0);
+});
+
+test('the Alerts screen makes the signing key once, and hands out only its public half (build 007)', async () => {
+  let saved = null;
+  useDatabaseFactory(() => ({
+    query: async (text, params) => {
+      if (text.includes('alert_settings')) return [{ v: { morning: '07:30', phones: 0 } }];
+      if (text.includes('push_public_key')) return [{ v: saved && saved.publicKey }];
+      if (text.includes('push_key_save')) {
+        saved = saved || { publicKey: params[0], privateJwk: JSON.parse(params[1]) };
+        return [{ v: saved.publicKey }];
+      }
+      return [{ v: null }];
+    },
+  }));
+  const ask = () =>
+    worker.fetch(new Request(APP + '/api/alerts', { method: 'POST', headers: signedIn, body: '{}' }), signinEnv);
+  const first = await (await ask()).json();
+  const second = await (await ask()).json();
+  assert.match(first.publicKey, /^[A-Za-z0-9_-]{87}$/);
+  assert.equal(second.publicKey, first.publicKey, 'a second key was made');
+  assert.ok(!JSON.stringify(first).includes(saved.privateJwk.d), 'the private key was handed out');
+});
+
+test('a second, independent reading: the reference library (http_ece) decrypts an alert too (build 007)', async () => {
+  const nodeCrypto = await import('node:crypto');
+  const { default: ece } = await import('http_ece');
+  const ua = nodeCrypto.createECDH('prime256v1');
+  ua.generateKeys();
+  const auth = nodeCrypto.randomBytes(16);
+  const body = await encryptFor({ p256dh: toBase64url(ua.getPublicKey()), auth: toBase64url(auth) }, 'Rest day');
+  const plain = ece.decrypt(Buffer.from(body), { version: 'aes128gcm', privateKey: ua, authSecret: auth });
+  assert.equal(plain.toString(), 'Rest day');
+});
+
+test('an alert route is only ever one of its own – not a name every object has (build 007, Semgrep)', async () => {
+  const { alertRoute } = await import('../worker/alerts.js');
+  const request = new Request(APP + '/api/alerts/constructor', { headers: signedIn });
+  await assert.rejects(
+    alertRoute(fakeDatabase([]) && { query: async () => [] }, signinEnv, request, 'constructor', {}),
+    (e) => e.status === 404,
+  );
+});

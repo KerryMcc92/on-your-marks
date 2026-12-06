@@ -740,3 +740,190 @@ test('migration 005 points existing ticks at plan exercises (build 005)', async 
   assert.equal(t.items[1].name, 'Kettlebell deadlift');
   assert.equal(t.items[1].done, true);
 });
+
+/* ---------- build 007: alerts ---------- */
+
+const PHONE = { endpoint: 'https://push.example/send/abc', p256dh: 'B'.repeat(87), auth: 'A'.repeat(22) };
+
+async function phoneOn(as, phone = PHONE) {
+  return as('select api.push_subscribe($1, $2, $3, $4) as v', [phone.endpoint, phone.p256dh, phone.auth]);
+}
+
+/** A moment today (UK date) at a UK time, as the database's timestamp. */
+async function ukToday(db, hhmm) {
+  return (
+    await db.query(
+      "select (((now() at time zone 'Europe/London')::date + $1::time) at time zone 'Europe/London') as t",
+      [hhmm],
+    )
+  ).rows[0].t;
+}
+const due = (db, at) => worker(db, 'select api.alerts_due($1::timestamptz) as v', [at]);
+
+test('alert settings start at 7:30, 19:00 and rest days on; quarter hours only (build 007)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const s = await as('select api.alert_settings($1) as v');
+  assert.deepEqual(s, {
+    morningOn: true,
+    morning: '07:30',
+    eveningOn: true,
+    evening: '19:00',
+    restOn: true,
+    phones: 0,
+  });
+  const changed = await as('select api.alert_settings_save($1, $2::jsonb) as v', [{ morning: '06:45', restOn: false }]);
+  assert.equal(changed.morning, '06:45');
+  assert.equal(changed.restOn, false);
+  assert.equal(changed.evening, '19:00', 'untouched settings changed');
+  for (const bad of [{ morning: '07:10' }, { evening: 'teatime' }, { morningOn: 'maybe' }]) {
+    await assert.rejects(as('select api.alert_settings_save($1, $2::jsonb) as v', [bad]), /quarter hours/);
+  }
+});
+
+test('phones: turning on, the same phone again, turning off; only real addresses (build 007)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  assert.equal((await phoneOn(as)).phones, 1);
+  assert.equal((await phoneOn(as)).phones, 1, 'the same phone counted twice');
+  assert.equal((await phoneOn(as, { ...PHONE, endpoint: 'https://push.example/send/def' })).phones, 2);
+  assert.equal((await as('select api.push_unsubscribe($1, $2) as v', [PHONE.endpoint])).phones, 1);
+  for (const bad of [
+    { ...PHONE, endpoint: 'http://push.example/x' },
+    { ...PHONE, endpoint: 'javascript:alert(1)' },
+    { ...PHONE, p256dh: 'short' },
+    { ...PHONE, auth: 'x'.repeat(40) },
+  ]) {
+    await assert.rejects(phoneOn(as, bad), /alert address/, JSON.stringify(bad));
+  }
+});
+
+test('the morning alert: from its time, for two hours, once a day, saying what’s on (build 007)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await phoneOn(as);
+  assert.deepEqual(await due(db, await ukToday(db, '07:15')), [], 'sent early');
+  const sent = await due(db, await ukToday(db, '07:30'));
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].kind, 'morning');
+  assert.equal(sent[0].title, 'On your marks…');
+  assert.equal(sent[0].body, 'Strength A – Legs, hips & bone. 5 exercises, about 40 minutes.');
+  assert.deepEqual(
+    sent[0].phones.map((p) => p.endpoint),
+    [PHONE.endpoint],
+  );
+  assert.deepEqual(await due(db, await ukToday(db, '07:45')), [], 'sent twice');
+});
+
+test('the morning alert isn’t sent late: a run after 9:30 sends nothing (build 007)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await phoneOn(as);
+  assert.deepEqual(await due(db, await ukToday(db, '09:30')), []);
+});
+
+test('a rest day gets the rest-day message, unless it’s switched off (build 007)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await phoneOn(as);
+  await as('select api.today($1) as v');
+  await db.query('update app.progress set position = 6');
+  const sent = await due(db, await ukToday(db, '07:30'));
+  assert.equal(sent[0].kind, 'rest');
+  assert.equal(sent[0].body, 'Nothing on today – recover well. Strength A tomorrow.');
+  const db2 = await buildDb();
+  const as2 = await mark(db2);
+  await phoneOn(as2);
+  await as2('select api.alert_settings_save($1, $2::jsonb) as v', [{ restOn: false }]);
+  await as2('select api.today($1) as v');
+  await db2.query('update app.progress set position = 6');
+  assert.deepEqual(await due(db2, await ukToday(db2, '07:30')), []);
+});
+
+test('the evening nudge: only if nothing’s ticked, and not after finishing (build 007)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await phoneOn(as);
+  await as('select api.alert_settings_save($1, $2::jsonb) as v', [{ morningOn: false }]);
+  assert.deepEqual(await due(db, await ukToday(db, '18:45')), []);
+  const sent = await due(db, await ukToday(db, '19:00'));
+  assert.equal(sent[0].kind, 'evening');
+  assert.equal(sent[0].body, 'Strength A is waiting. Tap to start, or move it to tomorrow.');
+  assert.deepEqual(await due(db, await ukToday(db, '20:00')), [], 'sent twice');
+
+  const db2 = await buildDb();
+  const as2 = await mark(db2);
+  await phoneOn(as2);
+  await tickNth(as2, 1, true);
+  assert.deepEqual(await due(db2, await ukToday(db2, '19:00')), [], 'nudged after ticking');
+
+  const db3 = await buildDb();
+  const as3 = await mark(db3);
+  await phoneOn(as3);
+  await as3('select api.finish($1, $2) as v', ['right']);
+  assert.deepEqual(await due(db3, await ukToday(db3, '19:00')), [], 'nudged after finishing');
+});
+
+test('no phones, no alerts; Do it tomorrow means no nudge (build 007)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  assert.deepEqual(await due(db, await ukToday(db, '07:30')), []);
+  await phoneOn(as);
+  await as('select api.move_to_tomorrow($1) as v');
+  assert.deepEqual(await due(db, await ukToday(db, '07:30')), []);
+  assert.deepEqual(await due(db, await ukToday(db, '19:00')), []);
+});
+
+test('sending results: a gone phone is forgotten; five failures in a row too (build 007)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await phoneOn(as);
+  await phoneOn(as, { ...PHONE, endpoint: 'https://push.example/send/def' });
+  const ids = (await db.query('select id, endpoint from private.push_subscription order by endpoint')).rows;
+  await worker(db, 'select api.push_results($1::jsonb) as v', [[{ id: ids[0].id, gone: true }]]);
+  for (let i = 0; i < 4; i++) {
+    await worker(db, 'select api.push_results($1::jsonb) as v', [[{ id: ids[1].id, ok: false }]]);
+  }
+  assert.equal((await db.query('select count(*)::int as n from private.push_subscription')).rows[0].n, 1);
+  await worker(db, 'select api.push_results($1::jsonb) as v', [[{ id: ids[1].id, ok: true }]]);
+  for (let i = 0; i < 4; i++) {
+    await worker(db, 'select api.push_results($1::jsonb) as v', [[{ id: ids[1].id, ok: false }]]);
+  }
+  assert.equal(
+    (await db.query('select count(*)::int as n from private.push_subscription')).rows[0].n,
+    1,
+    'a success should reset the count',
+  );
+  await worker(db, 'select api.push_results($1::jsonb) as v', [[{ id: ids[1].id, ok: false }]]);
+  assert.equal((await db.query('select count(*)::int as n from private.push_subscription')).rows[0].n, 0);
+});
+
+test('a test alert goes to this person’s phones; five an hour (build 007)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await phoneOn(as);
+  for (let i = 0; i < 5; i++) {
+    const t = await as('select api.alert_test($1) as v');
+    assert.equal(t.phones.length, 1);
+  }
+  await assert.rejects(as('select api.alert_test($1) as v'), /five test alerts/);
+});
+
+test('the signing key: the first one kept wins; only the Worker’s functions see it (build 007)', async () => {
+  const db = await buildDb();
+  assert.equal(await worker(db, 'select api.push_public_key() as v'), null);
+  const jwk = { kty: 'EC', crv: 'P-256', x: 'x', y: 'y', d: 'secret' };
+  const first = await worker(db, 'select api.push_key_save($1, $2::jsonb) as v', ['K'.repeat(87), jwk]);
+  const second = await worker(db, 'select api.push_key_save($1, $2::jsonb) as v', ['L'.repeat(87), jwk]);
+  assert.equal(first, 'K'.repeat(87));
+  assert.equal(second, 'K'.repeat(87), 'a second key replaced the first');
+  for (const sql of [
+    'select * from private.push_key',
+    'select * from private.push_subscription',
+    'select * from app.alert_settings',
+  ]) {
+    const r = await asWorker(db, sql);
+    assert.equal(r.ok, false, 'allowed: ' + sql);
+    assert.equal(r.code, '42501');
+  }
+});
