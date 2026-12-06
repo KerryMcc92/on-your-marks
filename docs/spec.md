@@ -15,7 +15,7 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - **Sign-in:** passkey (Face ID). Lost passkey: Kerry makes a new one-time setup code and Mark re-registers; his data is kept. *Rejected:* emailed codes; a private link with no sign-in; a recovery code Mark keeps.
 - **Accounts:** Kerry's own GitHub, Cloudflare and Neon accounts (a family app, not a business), with two-step sign-in on each.
 - **Build standard:** Kerry's app build standard, without the parts meant for businesses with customers – no owner area, pause switch, formal privacy notice or owner guide; Mark gets a one-page guide instead. Everything else stays (Kerry: "Yes", 6 Dec 2026).
-- **Deploying:** Kerry presses Run on GitHub's Deploy workflow; it runs every check first. Nothing deploys on its own. *Alternative still open to Kerry:* deploying from her laptop with `npx wrangler deploy`.
+- **Deploying:** staging is deployed by Cloudflare (Workers Builds) on every push to `main` – no keys needed (Kerry, 6 Dec 2026). Checks run on GitHub after each push and Claude runs them all before pushing, but they report rather than block staging. Production: to be decided before launch (the manual Deploy workflow, or a second Cloudflare connection on a `production` branch). *Rejected for staging:* GitHub Deploy workflow with Cloudflare keys (more set-up); a preview address per branch (passkeys only work on one address).
 - **Passkeys belong to one web address.** Moving to a different address later means Mark registers again.
 
 ## Builds
@@ -31,4 +31,4 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - Icons (drawn by `tools/make-icons.mjs`) and self-hosted fonts.
 - Checks: 16 app checks in a real browser under the real headers (build numbers, no inline scripts, offline list, module rules, wording, headers, health, Today, ticking, tabs, phone widths, accessibility basics, 404, offline opening), 5 Worker checks, and the security scan (Semgrep and npm audit) on GitHub. Also tried on Cloudflare's own local runtime (`wrangler dev`): headers, health, 404 and the `/index.html` redirect behave the same.
 - GitHub workflows: checks on every push (no secrets), and a Deploy workflow Kerry runs by hand.
-- Status: built, not yet deployed.
+- Status: **released to staging** (6 Dec 2026, Kerry confirmed): https://on-your-marks-staging.mccullough-kerry.workers.dev – Today, health and Add to Home Screen checked on her iPhone. Deployed by Cloudflare Workers Builds from `main` (connected in the dashboard), so the manual Deploy workflow is not used for staging.

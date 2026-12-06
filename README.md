@@ -49,14 +49,11 @@ npm run check
 - `public/sw.js` – `CACHE` (`on-your-marks-vNNN`): this is what makes phones pick up the new version
 - `worker/build.js` – `BUILD`
 
-**Deploying (Kerry):** on GitHub, open **Actions → Deploy → Run workflow**, choose **staging**, and press Run. It runs every check first and deploys only if they all pass. Production: choose **production** and type the word `production` in the confirm box. Staging always comes first.
+**Deploying staging:** automatic. Cloudflare (Workers Builds, connected to this repository in the dashboard on the `on-your-marks-staging` Worker) deploys every push to `main` within a couple of minutes. Run `npm run check` before every push: Cloudflare does not run the checks, and GitHub's run reports after the deploy rather than before it.
 
-One-time set-up for deploying (Kerry, in GitHub: **Settings → Secrets and variables → Actions → New repository secret**):
+Staging: https://on-your-marks-staging.mccullough-kerry.workers.dev (health: `/api/health`).
 
-- `CLOUDFLARE_API_TOKEN` – in Cloudflare, **My Profile → API Tokens → Create Token**, using the **Edit Cloudflare Workers** template
-- `CLOUDFLARE_ACCOUNT_ID` – shown on Cloudflare's **Workers & Pages** overview page
-
-Afterwards, staging's health can be seen at `https://on-your-marks-staging.<your-subdomain>.workers.dev/api/health`.
+**Deploying production:** not set up yet; decided before launch. `.github/workflows/deploy.yml` (a manual Run button that runs every check first, using Cloudflare keys Kerry adds to GitHub herself) is one option, kept for that.
 
 ## 5. Security in short
 
