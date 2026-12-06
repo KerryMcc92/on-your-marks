@@ -94,11 +94,13 @@ a:focus-visible {
 }
 
 /* The red track header, with painted lane lines. */
+/* Every screen's top leaves room for the iPhone's status bar: installed on the Home Screen, the app runs full-screen
+   underneath it (build 006 – Today and the Plan sat under it once build 004 removed the preview banner). */
 .track-head {
   background-color: var(--track);
   background-image: repeating-linear-gradient(90deg, transparent 0 62px, rgba(255, 255, 255, 0.22) 62px 64px);
   color: #ffffff;
-  padding: 22px 24px 22px;
+  padding: calc(22px + env(safe-area-inset-top)) 24px 22px;
 }
 .brand-row {
   display: flex;
@@ -693,7 +695,7 @@ a:focus-visible {
 }
 
 .plain-head {
-  padding: 28px 24px 12px;
+  padding: calc(28px + env(safe-area-inset-top)) 24px 12px;
 }
 .plain-head .title {
   margin-top: 10px;

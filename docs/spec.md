@@ -21,6 +21,13 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 006 – fix: the top of each screen sat under the iPhone's status bar (6 Dec 2026)
+
+- Found by Kerry on her iPhone (Home Screen app): Today's heading started under the clock and battery. Installed, the app runs full-screen under a see-through status bar (`viewport-fit=cover`, `black-translucent`). Builds 001–003 had a preview banner at the top that made room for it; build 004 removed the banner and nothing took its place. My miss.
+- Fix: Today's red header and the Plan and Alerts tops now add the status bar's height (`env(safe-area-inset-top)`) to their top padding, as the sign-in screen already did.
+- Check "Every screen's top leaves room for the iPhone status bar", shown failing on build 005 first. The browsers used for checks have no status bar, so it reads the styles.
+- Status: built and pushed; staging deploys from `main`.
+
 ### Build 005 – the Plan: Mark's own plan, which he can change (6 Dec 2026)
 
 - Kerry: "Build it", on this approach (set out before building): Mark edits **his own copy** of the plan, so the starting plan is never touched and **Restore** always works – one session or the whole plan; **"Every round"** changes that exercise wherever it appears in the session's four rounds – and only what he changed, so round 4 stays lighter; adding to every round puts it in all four; he can **edit, add, remove and move** exercises, tagged **EDITED** or **YOURS**. *Left for later:* "swap for similar" (needs a library of alternatives) and adding or reordering whole sessions (the six-session cycle stays fixed).

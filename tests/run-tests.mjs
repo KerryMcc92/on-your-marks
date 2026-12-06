@@ -284,6 +284,30 @@ check('Wording: British spelling and spaced en dashes, never long dashes (build 
   }
 });
 
+/* Build 006, fix: on an iPhone the app runs full-screen under the status bar (viewport-fit=cover with a
+   see-through status bar), so every screen's top must leave room for it. The browsers used for these checks have
+   no status bar, so this reads the styles. Seen failing on build 005: Today's and the Plan's tops sat under it
+   once build 004 removed the preview banner that had been making the room. */
+check(
+  'Every screen’s top leaves room for the iPhone status bar (build 006, Kerry’s iPhone)',
+  () => {
+    const css = read('public/app.css');
+    const html = read('public/index.html');
+    assert(/viewport-fit=cover/.test(html), 'the page no longer runs under the status bar – recheck this check');
+    for (const selector of ['.track-head', '.plain-head', '.signin-head']) {
+      const blocks = [...css.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^}]*)\}/g)]
+        .map((m) => ({ selectors: m[1].split(',').map((x) => x.trim()), body: m[2] }))
+        .filter((b) => b.selectors.includes(selector));
+      assert(blocks.length, 'no styles for ' + selector);
+      assert(
+        blocks.some((b) => /padding(-top)?\s*:[^;]*env\(safe-area-inset-top\)/.test(b.body)),
+        selector + ' has no room for the status bar (env(safe-area-inset-top))',
+      );
+    }
+  },
+  { browser: false },
+);
+
 check('Pages load with no script errors or security-policy refusals (build 001)', async (ctx) => {
   const { context, page, problems } = await open(ctx, ctx.base);
   await page.waitForTimeout(300);
