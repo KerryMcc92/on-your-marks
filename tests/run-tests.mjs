@@ -704,6 +704,57 @@ check('Plan: the rest day has nothing to change (build 005)', async (ctx) => {
   assert(!add, 'Add shows on the rest day');
 });
 
+/* ---------- build 009, fix: the tab bar sat too high when the app first opened on an iPhone ----------
+   iOS's own bug (the screen measured a status bar short at first) can't happen in these browsers, so this watches
+   for the fix: the tab bar is taken out and put back as the app opens, when it comes back to the front, and when
+   the screen changes size – and it still ends up pinned to the very bottom. */
+
+check('The tab bar is re-measured as the app opens and comes back to the front (build 009, iPhone)', async (ctx) => {
+  const { context, page, problems } = await open(ctx, ctx.base, { fresh: false });
+  await page.waitForTimeout(500); // let the opening re-measure finish, so only what follows is counted
+  await page.evaluate(() => {
+    window.__refits = 0;
+    new MutationObserver(() => window.__refits++).observe(document.getElementById('tabs'), {
+      attributes: true,
+      attributeFilter: ['style'],
+    });
+  });
+  await page.evaluate(() => window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true })));
+  await page.waitForTimeout(500);
+  const onShow = await page.evaluate(() => window.__refits);
+  await page.setViewportSize({ width: 390, height: 700 });
+  await page.waitForTimeout(200);
+  const afterResize = await page.evaluate(() => window.__refits);
+  const gap = await page.evaluate(
+    () => window.innerHeight - document.getElementById('tabs').getBoundingClientRect().bottom,
+  );
+  const display = await page.evaluate(() => getComputedStyle(document.getElementById('tabs')).display);
+  await context.close();
+  assert(onShow > 0, 'not re-measured when the app came back to the front');
+  assert(afterResize > onShow, 'not re-measured when the screen changed size');
+  assert(Math.abs(gap) < 1 && display !== 'none', `tab bar not at the bottom (gap ${gap}, display ${display})`);
+  assert(!problems.length, problems.join(' | '));
+});
+
+check('The tab bar is re-measured straight after opening, signed in (build 009, iPhone)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base, { fresh: false });
+  await page.addInitScript(() => {
+    window.__refits = 0;
+    document.addEventListener('DOMContentLoaded', () =>
+      new MutationObserver(() => window.__refits++).observe(document.getElementById('tabs'), {
+        attributes: true,
+        attributeFilter: ['style'],
+      }),
+    );
+  });
+  await page.reload();
+  await page.waitForSelector('#today-title:not(:empty)');
+  await page.waitForTimeout(500);
+  const refits = await page.evaluate(() => window.__refits);
+  await context.close();
+  assert(refits > 0, 'not re-measured on opening');
+});
+
 /* ---------- build 008: dragging into a new order ---------- */
 
 async function openSessionOne(ctx) {

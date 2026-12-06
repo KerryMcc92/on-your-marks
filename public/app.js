@@ -17,6 +17,7 @@ function showApp(name) {
   if (name) document.getElementById('account-name').textContent = name;
   document.getElementById('tabs').hidden = false;
   showScreen('today');
+  refitSoon();
   loadToday();
 }
 
@@ -29,6 +30,34 @@ function showScreen(name) {
     else tab.removeAttribute('aria-current');
   }
   window.scrollTo(0, 0);
+}
+
+/* iPhone fix (build 009). Opened from the Home Screen, iOS sometimes measures the screen a status bar short at
+   first, and the tab bar, pinned to the bottom, sits that much too high until something changes – switching tabs
+   put it right. So as the app opens, and when it comes back to the front, the tab bar is taken out and put back,
+   which makes iOS measure again. Kerry: "A" (6 Dec 2026). */
+function refitTabs() {
+  const tabs = document.getElementById('tabs');
+  if (tabs.hidden) return;
+  tabs.style.display = 'none';
+  void tabs.offsetHeight; // reading a size makes the browser lay the page out now, without the tab bar
+  tabs.style.display = '';
+}
+
+function refitSoon() {
+  // now, on the next frame, and once iOS has settled
+  refitTabs();
+  requestAnimationFrame(refitTabs);
+  setTimeout(refitTabs, 350);
+}
+
+function setUpRefit() {
+  window.addEventListener('pageshow', refitSoon);
+  window.addEventListener('resize', refitTabs);
+  window.addEventListener('orientationchange', refitSoon);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') refitSoon();
+  });
 }
 
 function setUpTabs() {
@@ -82,6 +111,7 @@ function setUpOfflineCopy() {
 
 document.getElementById('build-stamp').textContent = BUILD;
 setUpTabs();
+setUpRefit();
 setUpToday(showSignIn);
 setUpPlan(showSignIn);
 setUpAlerts(showSignIn);

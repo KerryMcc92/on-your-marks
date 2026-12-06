@@ -3,7 +3,7 @@
    Screens are built with el(), which sets text with textContent – never innerHTML – so nothing that comes from
    the database or from Mark's typing can ever be read by the browser as code. */
 
-export const BUILD = '008';
+export const BUILD = '009';
 
 /**
  * Makes an element. attrs: plain attributes (strings), plus `text` for its words and `on` for event handlers.

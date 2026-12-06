@@ -21,6 +21,15 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 009 – fix: the tab bar sat too high when the app first opened (6 Dec 2026)
+
+- Found by Kerry on her iPhone (Home Screen app, build 008): on opening, the tab bar sat about a status bar's height above the bottom, with a blank band under it; going to Plan and back put it right.
+- Cause: an iOS bug, not the app's layout. Opened from the Home Screen with the see-through status bar, iOS sometimes measures the screen a status bar short at first, and the tab bar is pinned to the bottom of that short screen until something on the page changes.
+- Kerry: "A" – as the app opens (and on the next frame, and once more a moment later), when it comes back to the front, and when the screen turns or changes size, the tab bar is taken out and put back, which makes iOS measure again. Nothing looks different. Rejected: B, a fixed-height frame with the content scrolling inside it (bigger change, alters scrolling such as tapping the clock to go to the top, and could still be caught by the same wrong first measurement); C, a plain status bar (avoids the bug but loses the red header running to the top). B is the fallback if A doesn't fix it on the phone.
+- Checks: "The tab bar is re-measured straight after opening" and "… as the app opens and comes back to the front", both shown failing on build 008 first. The checking browsers don't have iOS's bug, so they watch for the re-measure and that the bar still ends at the very bottom; the real test is Kerry's iPhone.
+- To try on staging: close the app fully (swipe it away), open it from the Home Screen, and look at the tab bar.
+- Status: built and pushed; staging deploys from `main`.
+
 ### Build 008 – drag exercises into a new order (6 Dec 2026)
 
 - Kerry asked "Can I drag and drop to move exercises about", then chose "A": a **grip (six dots) on each exercise** in the Plan's session view – press, drag, let go, and the new order is saved in one go. Move up / Move down stay in the Edit screen for anyone who can't drag. Rejected: B, up and down arrows on every row (simpler, but a long way round to move something from bottom to top, and cluttered on a phone).
@@ -29,7 +38,7 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - Migration 007: `api.plan_reorder` – the list must be exactly that round's exercises, once each, or nothing changes (errcode 22023). The Worker refuses empty, odd or over-long lists (more than 20) before the database.
 - Checks: 2 database checks (new order saved, Today follows, ticks kept, other rounds untouched; missing, extra, repeated, another round's or empty lists refused with nothing changed); 1 Worker check; 4 app checks (mouse drag, finger drag, arrow keys with focus kept, a drag that goes nowhere saves nothing) – all 4 shown failing on build 007 first. Three build 005 checks clicked "the first button" in a row, which is now the grip; they now click the Edit button by name (nothing else in them changed). Run on staging by Claude; every check-file line ok; fingerprint 411 rows, matching.
 - To try on staging: Plan → a session → hold the dots by an exercise and drag.
-- Status: built and pushed; staging deploys from `main`.
+- Status: **released to staging** (6 Dec 2026, Kerry confirmed on her iPhone: drag to reorder works).
 
 ### Build 007 – alerts (6 Dec 2026)
 
@@ -41,7 +50,7 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - Fixed while building (check "an alert route is only ever one of its own", seen failing first): an alert route was looked up by name in a way that would also find names every object has (Semgrep).
 - Checks: 11 database checks (settings, phones, morning window, not late, rest day on and off, evening only if nothing's ticked, Do it tomorrow, results, test limit, the key); 10 Worker checks, including decrypting what's sent as the phone would and with the reference library (http_ece), and verifying the signature; 5 app checks, including an alert arriving and showing (full Chromium – its lightweight headless shell refuses notifications). Run on staging by Claude; every check-file line ok; fingerprint 408 rows, matching.
 - To try on staging: open the app from the Home Screen, Alerts → Turn on alerts → Send a test alert.
-- Status: built and pushed; staging deploys from `main`.
+- Status: **released to staging** (6 Dec 2026, Kerry confirmed on her iPhone: the test alert arrived).
 
 ### Build 006 – fix: the top of each screen sat under the iPhone's status bar (6 Dec 2026)
 
