@@ -31,7 +31,7 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - Fixed while building (check "An odd answer from the server still gets plain words", shown failing first): a message lookup could pick a key every object has ("constructor") and show code instead of words (Semgrep).
 - Checks: 10 new database checks (codes, limits, challenges, counters, sessions, sign-out, revoking, the Worker's login refused); 6 new Worker checks; 7 new app checks including **Face ID end to end in a real browser** (Chromium's pretend authenticator → the real Worker → the real database rules in memory) and sign-out sticking with no signal. The app checks now run against the real migrations, as oym_worker. Also tried the passkey library inside Cloudflare's runtime (`wrangler dev`).
 - Run on staging by Claude; every check-file line ok; fingerprint 161 rows, matching.
-- Status: built and pushed; staging deploys from `main`. To try it: Kerry makes a setup code (README section 6).
+- Status: **released to staging** (6 Dec 2026, Kerry made a setup code and signed in with Face ID on her iPhone).
 
 ### Build 002 – the database (6 Dec 2026)
 
