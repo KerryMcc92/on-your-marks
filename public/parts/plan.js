@@ -5,7 +5,7 @@
    "Every round" changes that exercise wherever it appears in the session's four rounds, and only what he changed
    (so round 4 stays lighter). Left for later: swapping for a similar exercise, and changing the cycle itself. */
 
-import { detailOf, el } from './core.js';
+import { detailOf, el, svg } from './core.js';
 
 const byId = (id) => document.getElementById(id);
 
@@ -119,9 +119,29 @@ function showSession(s) {
   byId('plan-rest-note').hidden = !rest;
   byId('btn-plan-add').hidden = rest;
   byId('btn-restore-session').hidden = rest;
+  byId('plan-reorder-hint').hidden = rest || s.items.length < 2;
   byId('plan-items').replaceChildren(
     ...s.items.map((item) =>
-      el('li', { class: 'plan-item' }, [
+      el('li', { class: 'plan-item', 'data-id': item.id }, [
+        el(
+          'button',
+          {
+            type: 'button',
+            class: 'drag-handle',
+            'data-id': item.id,
+            'aria-label': `Move ${item.name}: drag, or use the up and down arrow keys`,
+          },
+          [
+            svg('0 0 24 24', [
+              ['circle', { cx: 9, cy: 6, r: 1.6 }],
+              ['circle', { cx: 15, cy: 6, r: 1.6 }],
+              ['circle', { cx: 9, cy: 12, r: 1.6 }],
+              ['circle', { cx: 15, cy: 12, r: 1.6 }],
+              ['circle', { cx: 9, cy: 18, r: 1.6 }],
+              ['circle', { cx: 15, cy: 18, r: 1.6 }],
+            ]),
+          ],
+        ),
         el('span', { class: 'plan-item-text' }, [
           el('span', { class: 'exercise-name' }, [
             item.name,
@@ -241,6 +261,86 @@ function twoTaps(button, firstWords, action) {
   });
 }
 
+/* ---------- dragging into a new order (build 008, Kerry: "A") ----------
+   Written with pointer events rather than the browser's own drag and drop, which iPhones don't offer for touch.
+   Press the grip, drag, let go: the rows move as you go, and the new order is saved in one go when you let go.
+   The grip also answers the up and down arrow keys, one place at a time. */
+
+let drag = null;
+let saving = false;
+
+const rowsNow = () => [...byId('plan-items').children];
+const orderNow = () => rowsNow().map((li) => li.dataset.id);
+
+async function saveOrder(ids, focusId) {
+  saving = true;
+  const s = await attempt(() =>
+    ask('/api/plan/reorder', { position: session.position, round: session.round, items: ids }),
+  );
+  saving = false;
+  showSession(s || session); // refused or no signal: back as it was
+  if (s) say('Order saved.');
+  if (focusId) {
+    const handle = document.querySelector(`#plan-items .drag-handle[data-id="${focusId}"]`);
+    if (handle) handle.focus();
+  }
+}
+
+function startDrag(event) {
+  const handle = event.target.closest('.drag-handle');
+  if (!handle || saving || drag || (event.pointerType === 'mouse' && event.button !== 0)) return;
+  event.preventDefault();
+  const row = handle.closest('li');
+  handle.setPointerCapture(event.pointerId);
+  drag = { row, handle, id: event.pointerId, startY: event.clientY, startTop: row.offsetTop, before: orderNow() };
+  row.classList.add('dragging');
+}
+
+function moveDrag(event) {
+  if (!drag || event.pointerId !== drag.id) return;
+  const { row } = drag;
+  const list = byId('plan-items');
+  const next = row.nextElementSibling;
+  const prev = row.previousElementSibling;
+  if (next) {
+    const box = next.getBoundingClientRect();
+    if (event.clientY > box.top + box.height / 2) list.insertBefore(next, row);
+  }
+  if (prev) {
+    const box = prev.getBoundingClientRect();
+    // the row above moves below, rather than the dragged row moving: moving the dragged row itself would make
+    // the browser let go of the finger
+    if (event.clientY < box.top + box.height / 2) list.insertBefore(prev, row.nextSibling);
+  }
+  // the row follows the finger; moving it in the list above already accounts for the rows it passed
+  row.style.transform = `translateY(${event.clientY - drag.startY - (row.offsetTop - drag.startTop)}px)`;
+  // near the top or bottom of the screen, scroll so a long list can be reached
+  if (event.clientY < 90) window.scrollBy(0, -14);
+  else if (event.clientY > window.innerHeight - 130) window.scrollBy(0, 14);
+}
+
+function endDrag(event) {
+  if (!drag || event.pointerId !== drag.id) return;
+  const { row, before } = drag;
+  drag = null;
+  row.classList.remove('dragging');
+  row.style.transform = '';
+  const after = orderNow();
+  if (after.join() !== before.join()) saveOrder(after);
+}
+
+function keyMove(event) {
+  const handle = event.target.closest('.drag-handle');
+  if (!handle || saving || (event.key !== 'ArrowUp' && event.key !== 'ArrowDown')) return;
+  event.preventDefault();
+  const ids = orderNow();
+  const at = ids.indexOf(handle.dataset.id);
+  const to = event.key === 'ArrowUp' ? at - 1 : at + 1;
+  if (to < 0 || to >= ids.length) return;
+  [ids[at], ids[to]] = [ids[to], ids[at]];
+  saveOrder(ids, handle.dataset.id);
+}
+
 /** Sets up the screen's buttons once. onSignedOut: the session has ended – show the sign-in screen. */
 export function setUpPlan(onSignedOut) {
   whenSignedOut = onSignedOut;
@@ -249,6 +349,12 @@ export function setUpPlan(onSignedOut) {
     tab.addEventListener('click', () => openSession(session.position, Number(tab.dataset.round)));
   }
   byId('btn-plan-add').addEventListener('click', () => openForm(null));
+  const list = byId('plan-items');
+  list.addEventListener('pointerdown', startDrag);
+  list.addEventListener('pointermove', moveDrag);
+  list.addEventListener('pointerup', endDrag);
+  list.addEventListener('pointercancel', endDrag);
+  list.addEventListener('keydown', keyMove);
   setUpForm();
   twoTaps(byId('btn-restore-session'), 'Tap again to put this session back as it started', async () => {
     const s = await attempt(() => ask('/api/plan/restore', { position: session.position, round: session.round }));

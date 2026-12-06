@@ -538,3 +538,29 @@ test('an alert route is only ever one of its own – not a name every object has
     (e) => e.status === 404,
   );
 });
+
+/* ---------- build 008: dragging into a new order ---------- */
+
+const ID = '11111111-2222-4333-8444-555555555555';
+
+test('a new order goes to the database as a list of exercise ids; odd lists are refused first (build 008)', async () => {
+  const seen = fakeDatabase([{ v: { items: [] } }]);
+  const post = (body) =>
+    worker.fetch(
+      new Request(APP + '/api/plan/reorder', { method: 'POST', headers: signedIn, body: JSON.stringify(body) }),
+      signinEnv,
+    );
+  const ok = await post({ position: 1, round: 2, items: [ID, ID.replace('1111', '2222')] });
+  assert.equal(ok.status, 200);
+  assert.deepEqual(seen.queries[0].params, ['t'.repeat(43), 1, 2, [ID, ID.replace('1111', '2222')]]);
+  for (const bad of [
+    { position: 1, round: 2, items: [] },
+    { position: 1, round: 2, items: 'x' },
+    { position: 1, round: 2, items: ['nope'] },
+    { position: 1, round: 2, items: Array(21).fill(ID) },
+    { position: 9, round: 2, items: [ID] },
+  ]) {
+    assert.equal((await post(bad)).status, 400, JSON.stringify(bad).slice(0, 60));
+  }
+  assert.equal(seen.queries.length, 1);
+});

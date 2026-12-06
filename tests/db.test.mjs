@@ -927,3 +927,51 @@ test('the signing key: the first one kept wins; only the Worker’s functions se
     assert.equal(r.code, '42501');
   }
 });
+
+/* ---------- build 008: dragging into a new order ---------- */
+
+const reorder = (as, pos, rnd, ids) =>
+  as('select api.plan_reorder($1, $2::smallint, $3::smallint, $4::uuid[]) as v', [pos, rnd, ids]);
+
+test('a new order is saved in one go, and Today follows it with ticks kept (build 008)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  await tickNth(as, 2, true); // kettlebell deadlift
+  const s = await planSession(as, 1, 1);
+  const ids = s.items.map((i) => i.id);
+  const wanted = [ids[4], ids[1], ids[0], ids[3], ids[2]];
+  const after = await reorder(as, 1, 1, wanted);
+  assert.deepEqual(
+    after.items.map((i) => i.id),
+    wanted,
+  );
+  const t = await as('select api.today($1) as v');
+  assert.deepEqual(
+    t.items.map((i) => i.name),
+    ['Side plank', 'Kettlebell deadlift', 'Goblet squat', 'Pogo hops', 'Reverse lunge'],
+  );
+  assert.equal(t.items[1].done, true);
+  assert.equal(after.changed, true);
+  assert.equal(summary(await planSession(as, 1, 4))[0], 'Goblet squat:starting:2', 'another round moved');
+});
+
+test('the order must be exactly that round’s exercises, once each (build 008)', async () => {
+  const db = await buildDb();
+  const as = await mark(db);
+  const ids = (await planSession(as, 1, 1)).items.map((i) => i.id);
+  const otherRound = (await planSession(as, 1, 2)).items[0].id;
+  for (const [bad, why] of [
+    [ids.slice(1), 'one missing'],
+    [[...ids, otherRound], 'one from another round'],
+    [[ids[0], ids[0], ids[2], ids[3], ids[4]], 'a repeat'],
+    [[otherRound, ...ids.slice(1)], 'swapped for another round’s'],
+    [[], 'empty'],
+  ]) {
+    await assert.rejects(reorder(as, 1, 1, bad), /each exercise of the round once/, why);
+  }
+  assert.deepEqual(
+    (await planSession(as, 1, 1)).items.map((i) => i.id),
+    ids,
+    'a refused order changed something',
+  );
+});

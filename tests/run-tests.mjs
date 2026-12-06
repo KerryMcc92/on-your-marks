@@ -600,7 +600,7 @@ check('Plan: change an exercise for this round – marked EDITED, and Today show
   await page.click('.session-row[data-position="1"]');
   await page.waitForSelector('#plan-items li');
   assert((await page.getAttribute('#plan-rounds [data-round="1"]', 'aria-pressed')) === 'true', 'not on round 1');
-  await page.click('#plan-items li:first-child button');
+  await page.click('#plan-items li:first-child button.btn-small');
   assert((await page.inputValue('#pf-name')) === 'Goblet squat', 'form not filled in');
   await page.fill('#pf-sets', '4');
   await page.fill('#pf-reps', '8');
@@ -652,12 +652,12 @@ check('Plan: move up, and remove (build 005)', async (ctx) => {
   const { context, page } = await openPlan(ctx);
   await page.click('.session-row[data-position="1"]');
   await page.waitForSelector('#plan-items li');
-  await page.click('#plan-items li:nth-child(2) button'); // kettlebell deadlift
+  await page.click('#plan-items li:nth-child(2) button.btn-small'); // kettlebell deadlift
   await page.click('#btn-pf-up');
   await statusSays(page, 'Moved up');
   let names = await page.locator('#plan-items .exercise-name').allTextContents();
   assert(names[0].startsWith('Kettlebell deadlift'), 'after moving: ' + names);
-  await page.click('#plan-items li:nth-child(4) button'); // pogo hops
+  await page.click('#plan-items li:nth-child(4) button.btn-small'); // pogo hops
   await page.click('#btn-pf-remove');
   await statusSays(page, 'Removed');
   names = await page.locator('#plan-items .exercise-name').allTextContents();
@@ -669,7 +669,7 @@ check('Plan: restoring needs a second tap, then puts it back (build 005)', async
   const { context, page } = await openPlan(ctx);
   await page.click('.session-row[data-position="1"]');
   await page.waitForSelector('#plan-items li');
-  await page.click('#plan-items li:first-child button');
+  await page.click('#plan-items li:first-child button.btn-small');
   await page.fill('#pf-name', 'Box squat');
   await page.click('#plan-form button[type="submit"]');
   await statusSays(page, 'Saved');
@@ -702,6 +702,92 @@ check('Plan: the rest day has nothing to change (build 005)', async (ctx) => {
   const add = await page.isVisible('#btn-plan-add');
   await context.close();
   assert(!add, 'Add shows on the rest day');
+});
+
+/* ---------- build 008: dragging into a new order ---------- */
+
+async function openSessionOne(ctx) {
+  const opened = await openPlan(ctx);
+  await opened.page.click('.session-row[data-position="1"]');
+  await opened.page.waitForSelector('#plan-items li');
+  return opened;
+}
+const planNames = (page) =>
+  page.$$eval('#plan-items .exercise-name', (els) => els.map((e) => e.firstChild.textContent));
+
+check('Plan: drag an exercise with the mouse to a new place; the order is saved (build 008)', async (ctx) => {
+  const { context, page, problems } = await openSessionOne(ctx);
+  const handle = await page.locator('#plan-items li:nth-child(1) .drag-handle').boundingBox();
+  const target = await page.locator('#plan-items li:nth-child(3)').boundingBox();
+  await page.mouse.move(handle.x + handle.width / 2, handle.y + handle.height / 2);
+  await page.mouse.down();
+  for (let y = handle.y; y <= target.y + target.height * 0.8; y += 12) {
+    await page.mouse.move(handle.x + handle.width / 2, y);
+  }
+  await page.mouse.up();
+  await statusSays(page, 'Order saved');
+  const names = await planNames(page);
+  assert(names.join('|') === 'Kettlebell deadlift|Reverse lunge|Goblet squat|Pogo hops|Side plank', 'order: ' + names);
+  await page.reload();
+  await page.click('.tab[data-screen="today"]');
+  await page.waitForSelector('#today-list li');
+  const today = await page.locator('#today-list .exercise-name').allTextContents();
+  await context.close();
+  assert(today[2] === 'Goblet squat', 'Today: ' + today);
+  assert(!problems.length, problems.join(' | '));
+});
+
+check(
+  'Plan: drag with a finger (touch) works too, up the list (build 008, iPhone)',
+  async (ctx) => {
+    const { context, page } = await openSessionOne(ctx);
+    const cdp = await context.newCDPSession(page);
+    const handle = await page.locator('#plan-items li:nth-child(5) .drag-handle').boundingBox();
+    const target = await page.locator('#plan-items li:nth-child(2)').boundingBox();
+    const x = handle.x + handle.width / 2;
+    const touch = (type, y) =>
+      cdp.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+    await touch('touchStart', handle.y + handle.height / 2);
+    for (let y = handle.y + handle.height / 2; y >= target.y + target.height * 0.2; y -= 10)
+      await touch('touchMove', y);
+    await touch('touchEnd');
+    await statusSays(page, 'Order saved');
+    const names = await planNames(page);
+    await context.close();
+    assert(
+      names.join('|') === 'Goblet squat|Side plank|Kettlebell deadlift|Reverse lunge|Pogo hops',
+      'order: ' + names,
+    );
+  },
+  { webkit: false }, // touch is sent with Chromium's test tools
+);
+
+check('Plan: the grip also moves an exercise with the arrow keys (build 008)', async (ctx) => {
+  const { context, page } = await openSessionOne(ctx);
+  await page.focus('#plan-items li:nth-child(2) .drag-handle');
+  await page.keyboard.press('ArrowUp');
+  await statusSays(page, 'Order saved');
+  const names = await planNames(page);
+  const focused = await page.evaluate(
+    () => document.activeElement.closest('li')?.querySelector('.exercise-name')?.firstChild.textContent,
+  );
+  await context.close();
+  assert(names[0] === 'Kettlebell deadlift', 'order: ' + names);
+  assert(focused === 'Kettlebell deadlift', 'focus lost: ' + focused);
+});
+
+check('Plan: a drag that ends where it started saves nothing (build 008)', async (ctx) => {
+  const { context, page } = await openSessionOne(ctx);
+  const handle = await page.locator('#plan-items li:nth-child(2) .drag-handle').boundingBox();
+  await page.mouse.move(handle.x + 10, handle.y + 10);
+  await page.mouse.down();
+  await page.mouse.move(handle.x + 10, handle.y + 18);
+  await page.mouse.up();
+  await page.waitForTimeout(300);
+  const said = await page.textContent('#plan-status');
+  const changed = await page.locator('#plan-items .tag-edited').count();
+  await context.close();
+  assert(!/saved/.test(said) && changed === 0, 'something was saved: ' + said);
 });
 
 /* ---------- build 007: alerts ---------- */

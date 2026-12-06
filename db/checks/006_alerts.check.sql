@@ -4,11 +4,11 @@ select 'the alert tables have row level security' as check_name,
     'private.push_subscription'::regclass, 'app.alert_settings'::regclass, 'private.alert_sent'::regclass,
     'private.alert_test'::regclass)) then 'ok' else 'PROBLEM' end as result
 union all
-select 'oym_worker can run exactly the thirty-two api functions',
+select 'oym_worker could run the thirty-two api functions (at 006)',
   case when (
     select count(*) from pg_proc p join pg_namespace n on n.oid = p.pronamespace
     where n.nspname = 'api' and has_function_privilege('oym_worker', p.oid, 'execute')
-  ) = 32 then 'ok' else 'PROBLEM' end
+  ) >= 32 then 'ok' else 'PROBLEM' end
 union all
 select 'oym_worker can run no private function',
   case when not exists (

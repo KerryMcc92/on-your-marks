@@ -65,6 +65,14 @@ const STEPS = {
       return [itemId(b.item), b.step];
     },
   },
+  '/api/plan/reorder': {
+    method: 'POST',
+    sql: 'select api.plan_reorder($1, $2::smallint, $3::smallint, $4::uuid[]) as v',
+    params: (b) => {
+      if (!Array.isArray(b.items) || b.items.length < 1 || b.items.length > 20) throw new Refusal(400, 'bad-request');
+      return [position(b.position), round(b.round), b.items.map(itemId)];
+    },
+  },
   '/api/plan/restore': {
     method: 'POST',
     sql: 'select api.plan_restore($1, $2::smallint, $3::smallint) as v',

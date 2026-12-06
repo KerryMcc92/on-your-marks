@@ -21,6 +21,16 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 008 – drag exercises into a new order (6 Dec 2026)
+
+- Kerry asked "Can I drag and drop to move exercises about", then chose "A": a **grip (six dots) on each exercise** in the Plan's session view – press, drag, let go, and the new order is saved in one go. Move up / Move down stay in the Edit screen for anyone who can't drag. Rejected: B, up and down arrows on every row (simpler, but a long way round to move something from bottom to top, and cluttered on a phone).
+- Written with pointer events, not the browser's own drag and drop, which iPhones don't offer for a finger. The row follows the finger, the others step aside as it passes their middle, and the screen scrolls near the top or bottom edge. Let go where it started and nothing is saved. The grip also takes the up and down arrow keys, one place at a time (keyboard and switch users), and its spoken label says so.
+- The order is for the round showing (as the round tabs already work); other rounds keep theirs. Today follows it straight away, with ticks kept.
+- Migration 007: `api.plan_reorder` – the list must be exactly that round's exercises, once each, or nothing changes (errcode 22023). The Worker refuses empty, odd or over-long lists (more than 20) before the database.
+- Checks: 2 database checks (new order saved, Today follows, ticks kept, other rounds untouched; missing, extra, repeated, another round's or empty lists refused with nothing changed); 1 Worker check; 4 app checks (mouse drag, finger drag, arrow keys with focus kept, a drag that goes nowhere saves nothing) – all 4 shown failing on build 007 first. Three build 005 checks clicked "the first button" in a row, which is now the grip; they now click the Edit button by name (nothing else in them changed). Run on staging by Claude; every check-file line ok; fingerprint 411 rows, matching.
+- To try on staging: Plan → a session → hold the dots by an exercise and drag.
+- Status: built and pushed; staging deploys from `main`.
+
 ### Build 007 – alerts (6 Dec 2026)
 
 - Kerry: "A A A" – the **signing key is made by the Worker itself**, once, and kept in the database's private area, so nobody sees or types it (rejected: Kerry making it on her laptop and pasting it into Cloudflare's secrets – her usual way, but a laptop job for each of staging and live); **starting times 7:30am and 7pm**, rest-day message on; **every phone that turns alerts on gets them**.

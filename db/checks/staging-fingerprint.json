@@ -1,7 +1,7 @@
 {
-  "savedAt": "2026-12-06T16:10:04.869Z",
-  "n": 408,
-  "hash": "2d7be47c097a030dc4292887f44a7fb5",
+  "savedAt": "2026-12-06T16:38:14.099Z",
+  "n": 411,
+  "hash": "af32b448c7dc232bab3468838179f409",
   "rows": [
     [
       "column",
@@ -473,6 +473,11 @@
     ],
     [
       "function",
+      "api.plan_reorder(token text, pos smallint, rnd smallint, items uuid[])",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=1478b447adad5b1f3c1e0e294c792d90"
+    ],
+    [
+      "function",
       "api.plan_restore(token text, pos smallint, rnd smallint)",
       "returns jsonb definer=true volatile=v config=search_path=\"\" code=7ba9357edffe3e3a0d20c2063482d8f0"
     ],
@@ -702,6 +707,8 @@
     ["grant", "function api.plan_move(token text, item uuid, step smallint) to oym_worker", "EXECUTE"],
     ["grant", "function api.plan_remove(token text, item uuid, scope text) to owner", "EXECUTE"],
     ["grant", "function api.plan_remove(token text, item uuid, scope text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.plan_reorder(token text, pos smallint, rnd smallint, items  to owner", "EXECUTE"],
+    ["grant", "function api.plan_reorder(token text, pos smallint, rnd smallint, items  to oym_worker", "EXECUTE"],
     ["grant", "function api.plan_restore(token text, pos smallint, rnd smallint) to owner", "EXECUTE"],
     ["grant", "function api.plan_restore(token text, pos smallint, rnd smallint) to oym_worker", "EXECUTE"],
     ["grant", "function api.plan_save(token text, item uuid, pos smallint, rnd smallint to owner", "EXECUTE"],
