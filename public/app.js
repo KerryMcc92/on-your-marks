@@ -3,8 +3,22 @@
 import { BUILD } from './parts/core.js';
 import { SAMPLE_SESSION } from './parts/sample.js';
 import { showToday } from './parts/today.js';
+import { checkSignedIn, setUpSignIn, signInMessage, signOut } from './parts/account.js';
 
-const SCREENS = ['today', 'plan', 'alerts'];
+const SCREENS = ['signin', 'today', 'plan', 'alerts'];
+
+function showSignIn() {
+  showScreen('signin');
+  document.getElementById('tabs').hidden = true;
+  document.getElementById('preview-note').hidden = true;
+}
+
+function showApp(name) {
+  if (name) document.getElementById('account-name').textContent = name;
+  document.getElementById('tabs').hidden = false;
+  document.getElementById('preview-note').hidden = false;
+  showScreen('today');
+}
 
 function showScreen(name) {
   for (const screen of SCREENS) {
@@ -63,4 +77,13 @@ function setUpOfflineCopy() {
 document.getElementById('build-stamp').textContent = BUILD;
 setUpTabs();
 showToday(SAMPLE_SESSION);
+setUpSignIn(showApp);
+document.getElementById('btn-signout').addEventListener('click', () => signOut(showSignIn));
 setUpOfflineCopy();
+
+checkSignedIn().then((state) => {
+  if (state.signedIn) return showApp(state.name);
+  showSignIn();
+  if (state.notReady) signInMessage('not-ready');
+  else if (state.offline) signInMessage('no-signal');
+});

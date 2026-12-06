@@ -3,7 +3,7 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="oym-build" content="002" />
+    <meta name="oym-build" content="003" />
     <meta name="theme-color" content="#B83A25" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="mobile-web-app-capable" content="yes" />
@@ -20,9 +20,37 @@
   </head>
   <body>
     <div class="app">
-      <p class="preview" id="preview-note">Preview – sample workout, nothing is saved yet</p>
+      <section class="screen" id="screen-signin" aria-labelledby="signin-title" hidden>
+        <header class="track-head signin-head">
+          <span class="brand">ON YOUR MARKS</span>
+          <h1 class="title" id="signin-title">Get set</h1>
+          <p class="signin-lead">Sign in with Face ID to see today's workout.</p>
+        </header>
+        <div class="signin-body">
+          <button type="button" class="btn-primary" id="btn-signin">Sign in with Face ID</button>
+          <button type="button" class="btn-link" id="btn-show-setup">First time on this phone?</button>
+          <form class="setup-form" id="setup-form" hidden>
+            <label for="setup-code">Setup code from Kerry</label>
+            <input
+              id="setup-code"
+              name="setup-code"
+              type="text"
+              inputmode="text"
+              autocomplete="off"
+              autocapitalize="characters"
+              spellcheck="false"
+              maxlength="20"
+              placeholder="ABCD-EFGH-JK"
+            />
+            <button type="submit" class="btn-primary" id="btn-setup">Set up Face ID</button>
+          </form>
+          <p class="status" id="signin-status" role="status" aria-live="polite"></p>
+        </div>
+      </section>
 
-      <section class="screen" id="screen-today" aria-labelledby="today-title">
+      <p class="preview" id="preview-note" hidden>Preview – sample workout, nothing is saved yet</p>
+
+      <section class="screen" id="screen-today" aria-labelledby="today-title" hidden>
         <header class="track-head">
           <div class="brand-row">
             <span class="brand">ON YOUR MARKS</span>
@@ -77,9 +105,13 @@
           <h1 class="title" id="alerts-title">Alerts</h1>
           <p class="muted">Morning, evening and rest-day alerts arrive in a later build.</p>
         </header>
+        <div class="account">
+          <p class="muted">Signed in as <span id="account-name">Mark</span></p>
+          <button type="button" class="btn-outline" id="btn-signout">Sign out</button>
+        </div>
       </section>
 
-      <nav class="tabs" aria-label="Main">
+      <nav class="tabs" id="tabs" aria-label="Main" hidden>
         <button type="button" class="tab" data-screen="today" aria-current="page">
           <svg viewBox="0 0 24 24" aria-hidden="true">
             <path d="M5 3v18"></path>
@@ -108,7 +140,7 @@
         <span>A new version is ready.</span>
         <button type="button" id="update-refresh">Refresh</button>
       </div>
-      <p class="build-stamp">Build <span id="build-stamp">002</span></p>
+      <p class="build-stamp">Build <span id="build-stamp">003</span></p>
     </div>
   </body>
 </html>

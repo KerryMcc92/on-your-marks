@@ -287,6 +287,87 @@ a:focus-visible {
   font-weight: 600;
 }
 
+.preview[hidden],
+.tabs[hidden] {
+  display: none;
+}
+
+/* Sign-in (build 003). */
+.signin-head {
+  padding-top: calc(40px + env(safe-area-inset-top));
+  padding-bottom: 32px;
+}
+.signin-head .title {
+  margin-top: 28px;
+  font-size: 56px;
+}
+.signin-lead {
+  margin: 12px 0 0;
+  font-size: 16px;
+}
+.signin-body {
+  padding: 24px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.btn-primary {
+  min-height: 52px;
+  border: none;
+  border-radius: 12px;
+  background: var(--track);
+  color: #ffffff;
+  font-size: 17px;
+  font-weight: 600;
+}
+.btn-primary[disabled] {
+  opacity: 0.6;
+}
+.btn-link {
+  min-height: 44px;
+  border: none;
+  background: transparent;
+  color: var(--link);
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: underline;
+}
+.btn-link[hidden],
+.setup-form[hidden] {
+  display: none;
+}
+.setup-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.setup-form label {
+  font-size: 14px;
+  font-weight: 600;
+}
+.setup-form input {
+  height: 52px;
+  padding: 0 14px;
+  border: 1.5px solid #8a8276;
+  border-radius: 12px;
+  background: #ffffff;
+  color: var(--ink);
+  font-family: inherit;
+  font-size: 20px;
+  letter-spacing: 2px;
+  text-transform: uppercase;
+}
+.setup-form input:focus-visible {
+  outline: 3px solid #1f4e8c;
+  outline-offset: 2px;
+}
+.account {
+  padding: 8px 24px 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
 .plain-head {
   padding: 28px 24px 12px;
 }

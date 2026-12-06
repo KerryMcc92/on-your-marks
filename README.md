@@ -22,7 +22,7 @@ Built and looked after by Kerry. The standing rules for any AI or developer are 
 
 - **One Cloudflare Worker** serves the app's files and its API, on a free `workers.dev` address. Staging and production are separate Workers (`on-your-marks-staging`, `on-your-marks`).
 - **The database is Neon Postgres 18** in London: staging is the Neon project `on-your-marks-staging`; production gets its own project at launch, built fresh from the same migration files. Only the Worker talks to it (`worker/db.js`, Neon's library over HTTPS), logging in as `oym_worker`, which can run the `api` functions and nothing else. The browser never holds a database address or key.
-- **Sign-in (build 003) is a passkey** – Face ID on Mark's iPhone. The first passkey is set up with a one-time code from Kerry.
+- **Sign-in is a passkey** – Face ID on Mark's iPhone (`worker/auth.js`, SimpleWebAuthn; `public/parts/account.js` and `passkey.js` in the app). The first passkey is set up with a one-time code from Kerry (section 6). The session cookie is HttpOnly, SameSite=Strict and `__Host-`; it lasts until 90 days unused. Changes are only accepted from the app's own page (the Origin must be `APP_ORIGIN`, set per environment in `wrangler.jsonc`).
 - **Alerts (build 006)** are web push, sent by the Worker's schedule. On iPhone they need the app added to the Home Screen (iOS 16.4 or later).
 
 ## 3. Checks
@@ -66,6 +66,14 @@ Staging: https://on-your-marks-staging.mccullough-kerry.workers.dev (health: `/a
 
 **The Worker's database login (once per database, Kerry):** the `oym_worker` login is made by migration 001 with a random password nobody knows. To connect the Worker: Neon dashboard → the project → **Roles** → `oym_worker` → **Reset password**; then **Connect**, choose role `oym_worker`, copy the connection string; then Cloudflare → Workers & Pages → the Worker → **Settings → Variables and Secrets → Add** → type **Secret**, name `DATABASE_URL`, paste, **Deploy**. `/api/health` then says `"database":"ok"`. Never make this login in Neon's dashboard: dashboard-made roles are administrators.
 
-## 6. Security in short
+## 6. Signing Mark in (Kerry)
+
+- **A setup code:** Neon → the project → **SQL Editor** → run `select private.new_setup_code();` It shows a code like `K7QM-3XPD-T2`, once. It works once, within 24 hours. Give it to Mark; he taps **First time on this phone?** and types it in, then Face ID. (Ten wrong codes in an hour lock set-up for the rest of the hour.)
+- **A new phone, or a lost passkey:** make a new code the same way. His plan and history stay.
+- **A lost or stolen phone:** run `select private.revoke_passkeys();` – every passkey stops working and every session ends – then make a new code.
+- Each address has its own passkeys: one on staging (for testing) doesn't work on the live app, and the other way round.
+- The AI never makes codes: they are keys to Mark's account.
+
+## 7. Security in short
 
 The database's rules live in the database: row level security on every table, a `private` schema nobody can reach, and `security definer` functions with an empty search path as the only way in. Strict security headers on everything (`public/_headers`, and the same on API answers); no scripts, handlers or styles written into pages; fonts and code served from the app's own address only; screens built with `textContent`, never `innerHTML`; nothing secret in the repository or in `public/`.

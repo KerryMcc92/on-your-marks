@@ -13,6 +13,20 @@
 
 import { BUILD } from './build.js';
 import { database } from './db.js';
+import {
+  Refusal,
+  checkOrigin,
+  clearCookie,
+  readJson,
+  sessionCookie,
+  setupFinish,
+  setupStart,
+  signinFinish,
+  signinStart,
+  signout,
+  tokenFrom,
+  whoami,
+} from './auth.js';
 
 const API_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -40,6 +54,41 @@ async function databaseHealth(env) {
   }
 }
 
+/* Build 003: signing in. Each route and its method; a POST changes something, so its Origin must be the app's. */
+const ROUTES = {
+  '/api/me': 'GET',
+  '/api/setup/start': 'POST',
+  '/api/setup/finish': 'POST',
+  '/api/signin/start': 'POST',
+  '/api/signin/finish': 'POST',
+  '/api/signout': 'POST',
+};
+
+async function signedInRoute(request, env, path) {
+  const method = ROUTES[path];
+  if (request.method !== method) return json({ error: 'not-allowed' }, 405, { Allow: method });
+  if (method === 'POST') checkOrigin(request, env);
+  const sql = database(env);
+  if (!sql) return json({ error: 'not-ready' }, 503);
+
+  if (path === '/api/me') {
+    const me = await whoami(sql, env, request);
+    const token = tokenFrom(request, env);
+    // Signed in: the cookie is sent again, so it keeps going for 90 days after each use, as the session does.
+    if (me) return json({ signedIn: true, name: me.name }, 200, { 'Set-Cookie': sessionCookie(env, token) });
+    return json({ signedIn: false }, 200, token ? { 'Set-Cookie': clearCookie(env) } : {});
+  }
+  if (path === '/api/signout') {
+    await signout(sql, env, request);
+    return json({ signedIn: false }, 200, { 'Set-Cookie': clearCookie(env) });
+  }
+  if (path === '/api/signin/start') return json(await signinStart(sql, env));
+  const body = await readJson(request);
+  if (path === '/api/setup/start') return json(await setupStart(sql, env, body));
+  const done = path === '/api/setup/finish' ? await setupFinish(sql, env, body) : await signinFinish(sql, env, body);
+  return json({ signedIn: true, name: done.name }, 200, { 'Set-Cookie': sessionCookie(env, done.token) });
+}
+
 async function api(request, env, url) {
   if (url.pathname === '/api/health') {
     if (request.method !== 'GET') return json({ error: 'not-allowed' }, 405, { Allow: 'GET' });
@@ -49,6 +98,14 @@ async function api(request, env, url) {
       environment: env.ENVIRONMENT || 'unknown',
       database: await databaseHealth(env),
     });
+  }
+  if (Object.hasOwn(ROUTES, url.pathname)) {
+    try {
+      return await signedInRoute(request, env, url.pathname);
+    } catch (e) {
+      if (e instanceof Refusal) return json({ error: e.code }, e.status);
+      throw e;
+    }
   }
   return json({ error: 'not-found' }, 404);
 }

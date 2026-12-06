@@ -20,6 +20,18 @@ What the app is, the decisions in force (with what was rejected), and what each 
 
 ## Builds
 
+### Build 003 – signing in with Face ID (6 Dec 2026)
+
+- Kerry: "Go with your recommendations" – a session lasts until it goes **90 days unused** (rejected: Face ID every 30 days – friction for little gain on his own phone); setup codes are made by Kerry with **one line in Neon's SQL Editor** (rejected: an admin screen in the app – much more to build and secure for something done once or twice a year).
+- Migration 003: `app.person`; `private` setup codes (only their SHA-256 kept; 10 characters from 30 easy-to-read letters and digits, ~49 bits; once, within 24 hours; 10 wrong tries an hour then locked), challenges (once, within 5 minutes, 50 at most), passkeys (public keys only; a counter that may never go backwards; revocable) and sessions (token hash only; rolling 90 days). Eight `api` functions for the Worker; `private.new_setup_code()`, `private.revoke_passkeys()` for Kerry.
+- A wrong code is an answer, not an error, so the record of the wrong try isn't undone with it.
+- The Worker (`worker/auth.js`, SimpleWebAuthn 14.1.0): set-up and sign-in, Face ID required (user verification), discoverable passkeys; cookie `__Host-oym_session` (HttpOnly, Secure, SameSite=Strict), refreshed on each visit; changes only from the app's own page (Origin = `APP_ORIGIN`). `/api/me`, `/api/setup/start|finish`, `/api/signin/start|finish`, `/api/signout`.
+- The app: a sign-in screen (Sign in with Face ID; First time on this phone? → setup code); plain-words messages for every refusal; "Signed in as Mark · Sign out" on the Alerts screen. The passkey browser code is written in the app (`parts/passkey.js`) rather than loading a library. Signing out sticks on the phone even with no signal (Life Laundry lesson). Offline, a phone that was signed in still opens the app from its offline copy.
+- Fixed while building (check "An odd answer from the server still gets plain words", shown failing first): a message lookup could pick a key every object has ("constructor") and show code instead of words (Semgrep).
+- Checks: 10 new database checks (codes, limits, challenges, counters, sessions, sign-out, revoking, the Worker's login refused); 6 new Worker checks; 7 new app checks including **Face ID end to end in a real browser** (Chromium's pretend authenticator → the real Worker → the real database rules in memory) and sign-out sticking with no signal. The app checks now run against the real migrations, as oym_worker. Also tried the passkey library inside Cloudflare's runtime (`wrangler dev`).
+- Run on staging by Claude; every check-file line ok; fingerprint 161 rows, matching.
+- Status: built and pushed; staging deploys from `main`. To try it: Kerry makes a setup code (README section 6).
+
 ### Build 002 – the database (6 Dec 2026)
 
 - Neon project `on-your-marks-staging` (London, Postgres 18) made through Kerry's Neon connection.

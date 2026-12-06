@@ -24,8 +24,11 @@ import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { chromium, webkit } from 'playwright';
+import crypto from 'node:crypto';
 import worker from '../worker/index.js';
 import { BUILD as WORKER_BUILD } from '../worker/build.js';
+import { useDatabaseFactory } from '../worker/db.js';
+import { buildDb, workerConnection } from './db/build.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PUBLIC = path.join(ROOT, 'public');
@@ -71,7 +74,13 @@ function headersFor(p) {
 }
 
 const NOT_SERVED = new Set(['/_headers']);
-const server = { offline: false };
+const server = { offline: false, dead: new Set() }; // dead: addresses that get no answer at all
+
+/* Build 003: a real database for the Worker – Postgres 18 in memory, built from the migrations, reached as
+   oym_worker exactly as on Neon. owner() runs things as the database owner (Kerry's SQL Editor). */
+const DB = await buildDb();
+useDatabaseFactory(() => workerConnection(DB));
+const owner = async (sql, params) => (await DB.query(sql, params)).rows;
 
 function serveAsset(p) {
   if (/\/index\.html$/.test(p)) return { status: 307, headers: { Location: p.slice(0, -'index.html'.length) } };
@@ -93,6 +102,8 @@ function serveAsset(p) {
 
 const ENV = {
   ENVIRONMENT: 'checks',
+  DATABASE_URL: 'postgresql://checks@stand-in/neondb',
+  APP_ORIGIN: '', // set once the server knows its port
   ASSETS: {
     fetch: async (request) => {
       const a = serveAsset(new URL(request.url).pathname);
@@ -104,12 +115,12 @@ const ENV = {
 function startServer() {
   return new Promise((resolve) => {
     const srv = http.createServer(async (req, res) => {
-      if (server.offline) return req.socket.destroy(); // no signal: not even an answer comes back
       const p = decodeURIComponent(req.url.split('?')[0]);
+      if (server.offline || server.dead.has(p)) return req.socket.destroy(); // no signal: not even an answer
       if (p.startsWith('/api/')) {
         const chunks = [];
         for await (const c of req) chunks.push(c);
-        const request = new Request('http://localhost' + req.url, {
+        const request = new Request(ENV.APP_ORIGIN + req.url, {
           method: req.method,
           headers: req.headers,
           body: ['GET', 'HEAD'].includes(req.method) ? undefined : Buffer.concat(chunks),
@@ -122,7 +133,7 @@ function startServer() {
       res.writeHead(a.status, a.headers);
       res.end(a.body);
     });
-    srv.listen(0, '127.0.0.1', () => resolve(srv));
+    srv.listen(0, () => resolve(srv));
   });
 }
 
@@ -135,17 +146,46 @@ const assert = (ok, message) => {
 const read = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 
 /* Opens the app in a fresh browser context, collecting script errors and security-policy refusals. */
-async function open(ctx, base, { width = 390, height = 844, serviceWorkers = 'block' } = {}) {
+/* Build 003: Mark signed in – a session made straight in the database (as the sign-in would), and its cookie. */
+async function signedInCookie(base) {
+  const token = crypto.randomBytes(32).toString('base64url');
+  const people = await owner('select id from app.person');
+  if (!people.length) await owner('select private.new_setup_code()');
+  await owner(
+    "insert into private.session (token_hash, person_id) select sha256(convert_to($1, 'UTF8')), id from app.person limit 1",
+    [token],
+  );
+  return { name: 'oym_session', value: token, url: base, httpOnly: true, sameSite: 'Strict' };
+}
+
+async function open(ctx, base, { width = 390, height = 844, serviceWorkers = 'block', signedIn = true } = {}) {
   const context = await ctx.browser.newContext({ viewport: { width, height }, serviceWorkers });
+  if (signedIn) await context.addCookies([await signedInCookie(base)]);
   const page = await context.newPage();
   const problems = [];
   page.on('pageerror', (e) => problems.push('script error: ' + e.message));
   page.on('console', (m) => {
-    if (m.type() === 'error') problems.push('console: ' + m.text());
+    if (m.type() === 'error' && !/Failed to load resource/.test(m.text())) problems.push('console: ' + m.text());
   });
   await page.goto(base + '/');
-  await page.waitForSelector('#today-list li');
+  await page.waitForSelector(signedIn ? '#today-list li' : '#screen-signin:not([hidden])');
   return { context, page, problems };
+}
+
+/* A pretend Face ID for Chromium (its WebAuthn test tools): makes and uses real passkeys, always says yes. */
+async function virtualFaceId(page) {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send('WebAuthn.enable');
+  await cdp.send('WebAuthn.addVirtualAuthenticator', {
+    options: {
+      protocol: 'ctap2',
+      transport: 'internal',
+      hasResidentKey: true,
+      hasUserVerification: true,
+      isUserVerified: true,
+      automaticPresenceSimulation: true,
+    },
+  });
 }
 
 check(
@@ -369,9 +409,139 @@ check(
   { webkit: false }, // WebKit's checks block the service worker, so this one runs in Chromium only
 );
 
+/* ---------- build 003: signing in ---------- */
+
+check('Signed out: only the sign-in screen shows (build 003)', async (ctx) => {
+  const { context, page, problems } = await open(ctx, ctx.base, { signedIn: false });
+  const tabs = await page.isVisible('#tabs');
+  const today = await page.isVisible('#today-title');
+  const button = await page.isVisible('#btn-signin');
+  await context.close();
+  assert(button, 'no Sign in button');
+  assert(!tabs && !today, 'the app shows while signed out');
+  assert(!problems.length, problems.join(' | '));
+});
+
+check(
+  'Face ID end to end: set up with a code, sign out, sign in, stay signed in (build 003)',
+  async (ctx) => {
+    const code = (await owner('select private.new_setup_code() as c'))[0].c;
+    const { context, page, problems } = await open(ctx, ctx.base, { signedIn: false });
+    await virtualFaceId(page);
+    await page.click('#btn-show-setup');
+    await page.fill('#setup-code', code.toLowerCase().replace(/-/g, ' '));
+    await page.click('#btn-setup');
+    await page.waitForSelector('#today-list li', { state: 'visible' });
+    const cookies = await context.cookies();
+    const session = cookies.find((c) => c.name === 'oym_session');
+    assert(session && session.httpOnly && session.sameSite === 'Strict', 'session cookie: ' + JSON.stringify(session));
+    assert((await page.textContent('#account-name')) === 'Mark', 'not signed in as Mark');
+    // sign out
+    await page.click('.tab[data-screen="alerts"]');
+    await page.click('#btn-signout');
+    await page.waitForSelector('#screen-signin:not([hidden])');
+    // sign in with Face ID
+    await page.click('#btn-signin');
+    await page.waitForSelector('#today-list li', { state: 'visible' });
+    // still signed in after a reload
+    await page.reload();
+    await page.waitForSelector('#today-list li', { state: 'visible' });
+    await context.close();
+    assert(!problems.length, problems.join(' | '));
+  },
+  { webkit: false }, // WebKit has no pretend Face ID
+);
+
+check(
+  'A used setup code is refused, in plain words (build 003)',
+  async (ctx) => {
+    const code = (await owner('select private.new_setup_code() as c'))[0].c;
+    const first = await open(ctx, ctx.base, { signedIn: false });
+    await virtualFaceId(first.page);
+    await first.page.click('#btn-show-setup');
+    await first.page.fill('#setup-code', code);
+    await first.page.click('#btn-setup');
+    await first.page.waitForSelector('#today-list li', { state: 'visible' });
+    await first.context.close();
+    const second = await open(ctx, ctx.base, { signedIn: false });
+    await virtualFaceId(second.page);
+    await second.page.click('#btn-show-setup');
+    await second.page.fill('#setup-code', code);
+    await second.page.click('#btn-setup');
+    await second.page.waitForFunction(() => document.getElementById('signin-status').textContent.length > 0);
+    const said = await second.page.textContent('#signin-status');
+    await second.context.close();
+    assert(/didn't work/.test(said), 'said: ' + said);
+  },
+  { webkit: false },
+);
+
+check('A wrong setup code gets a kind message, not a technical one (build 003)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base, { signedIn: false });
+  await page.click('#btn-show-setup');
+  await page.fill('#setup-code', 'NOPE-NOPE-NO');
+  await page.click('#btn-setup');
+  await page.waitForFunction(() => document.getElementById('signin-status').textContent.length > 0);
+  const said = await page.textContent('#signin-status');
+  await context.close();
+  await owner('delete from private.setup_attempt'); // so the hourly limit doesn't trip later checks
+  assert(/didn't work|Face ID can/.test(said), 'said: ' + said);
+});
+
+check('Signing out sticks on the phone even with no signal (build 003, lesson from Life Laundry)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base);
+  server.dead.add('/api/signout');
+  try {
+    await page.click('.tab[data-screen="alerts"]');
+    await page.click('#btn-signout');
+    await page.waitForSelector('#screen-signin:not([hidden])');
+    await page.reload(); // the server never heard; the session is still live there
+    await page.waitForSelector('#screen-signin:not([hidden])');
+    assert(!(await page.isVisible('#tabs')), 'signed back in by itself after a reload');
+  } finally {
+    server.dead.delete('/api/signout');
+  }
+  // with signal back, opening the app tells the server again, which ends the session
+  const before = (await owner('select count(*)::int as n from private.session'))[0].n;
+  await page.reload();
+  await page.waitForSelector('#screen-signin:not([hidden])');
+  await page.waitForTimeout(300);
+  const after = (await owner('select count(*)::int as n from private.session'))[0].n;
+  await context.close();
+  assert(after === before - 1, `session not ended: ${before} then ${after}`);
+});
+
+check('Changes are only accepted from the app’s own page (build 003)', async (ctx) => {
+  for (const headers of [{ Origin: 'https://evil.example' }, {}]) {
+    const answer = await fetch(ctx.base + '/api/signin/start', { method: 'POST', headers, body: '{}' });
+    assert(answer.status === 403, 'answered ' + answer.status + ' to ' + JSON.stringify(headers));
+  }
+  const fine = await fetch(ctx.base + '/api/signin/start', { method: 'POST', headers: { Origin: ctx.base } });
+  assert(fine.status === 200, 'the app’s own page was refused: ' + fine.status);
+});
+
+check('An odd answer from the server still gets plain words (build 003, Semgrep no-stringify-keys)', async (ctx) => {
+  const { context, page } = await open(ctx, ctx.base, { signedIn: false });
+  await page.route('**/api/setup/start', (route) =>
+    route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"constructor"}' }),
+  );
+  await page.click('#btn-show-setup');
+  await page.fill('#setup-code', 'ABCD-EFGH-JK');
+  await page.evaluate(() => {
+    // pretend this browser can do passkeys, so the request is made
+    if (typeof window.PublicKeyCredential !== 'function') window.PublicKeyCredential = function () {};
+  });
+  await page.click('#btn-setup');
+  await page.waitForFunction(() => document.getElementById('signin-status').textContent.length > 0);
+  const said = await page.textContent('#signin-status');
+  await context.close();
+  assert(said === 'Something went wrong. Try again.', 'said: ' + said);
+});
+
 /* ---------- run ---------- */
 const srv = await startServer();
-const base = 'http://127.0.0.1:' + srv.address().port;
+const base = 'http://localhost:' + srv.address().port; // passkeys need a name, not a number, for the address
+ENV.APP_ORIGIN = base;
 const engine = WEBKIT ? webkit : chromium;
 const browser = await engine.launch();
 let failed = 0;

@@ -31,3 +31,15 @@ export async function fingerprint(db) {
   const { rows } = await db.query(fingerprintSql());
   return rows.map((r) => [r.kind, r.name, r.detail]);
 }
+
+/** The Worker's view of a database: every query runs as oym_worker, as on Neon. Same shape as Neon's library
+    (query(text, params) gives the rows; a refusal throws with its code). */
+export function workerConnection(db) {
+  return {
+    query: (text, params = []) =>
+      db.transaction(async (tx) => {
+        await tx.exec('set local role oym_worker');
+        return (await tx.query(text, params)).rows;
+      }),
+  };
+}

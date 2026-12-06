@@ -28,6 +28,7 @@ Read `README.md` first: it says what everything is, how to run the checks and ho
 - **Never put anything in `public/` that isn't meant to be public.** Everything in it is published.
 - **Never run SQL on production, or deploy to production,** without Kerry asking. Staging always comes first.
 - **Never let the browser talk to the database.** Only the Worker does, through the `api` functions.
+- **Never make a setup code or read sign-in data** (`private.new_setup_code()`, sessions, passkeys) through the Neon connection: a code is a key to Mark's account. Kerry makes codes in Neon's SQL Editor (README section 6).
 
 ## Wording
 

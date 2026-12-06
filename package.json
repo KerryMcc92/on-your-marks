@@ -23,6 +23,7 @@
     "@eslint/js": "10.0.1",
     "@fontsource/barlow-condensed": "5.3.0",
     "@fontsource/inter": "5.3.0",
+    "@simplewebauthn/browser": "14.0.0",
     "eslint": "10.16.0",
     "globals": "17.15.0",
     "playwright": "1.63.0",
@@ -30,6 +31,7 @@
     "wrangler": "4.171.0"
   },
   "dependencies": {
-    "@neondatabase/serverless": "1.2.2"
+    "@neondatabase/serverless": "1.2.2",
+    "@simplewebauthn/server": "14.1.0"
   }
 }

@@ -112,3 +112,85 @@ test('health says unreachable when the database answers oddly (build 002)', asyn
   });
   assert.equal((await answer.json()).database, 'unreachable');
 });
+
+/* ---------- build 003: signing in ---------- */
+
+const APP = 'https://oym.test';
+const signinEnv = { ...env, APP_ORIGIN: APP, DATABASE_URL: 'postgresql://oym_worker:x@db.test/neondb' };
+
+test('changes are refused unless they come from the app’s own page (build 003)', async () => {
+  const seen = fakeDatabase([{ v: { challengeId: '00000000-0000-4000-8000-000000000000' } }]);
+  for (const origin of [null, 'https://evil.example', 'http://oym.test']) {
+    const headers = origin ? { Origin: origin } : {};
+    const answer = await worker.fetch(
+      new Request(APP + '/api/signin/start', { method: 'POST', headers, body: '{}' }),
+      signinEnv,
+    );
+    assert.equal(answer.status, 403, 'origin ' + origin);
+  }
+  assert.equal(seen.queries.length, 0, 'the database was asked anyway');
+});
+
+test('not signed in: /api/me says so, without asking the database for a missing cookie (build 003)', async () => {
+  const seen = fakeDatabase([]);
+  const answer = await worker.fetch(new Request(APP + '/api/me'), signinEnv);
+  assert.deepEqual(await answer.json(), { signedIn: false });
+  assert.equal(seen.queries.length, 0);
+});
+
+test('signed in: the cookie is refreshed for another 90 days, HttpOnly, Secure, SameSite=Strict (build 003)', async () => {
+  fakeDatabase([{ v: { name: 'Mark' } }]);
+  const token = 't'.repeat(43);
+  const answer = await worker.fetch(
+    new Request(APP + '/api/me', { headers: { Cookie: '__Host-oym_session=' + token } }),
+    signinEnv,
+  );
+  assert.deepEqual(await answer.json(), { signedIn: true, name: 'Mark' });
+  const set = answer.headers.get('set-cookie');
+  assert.match(set, /^__Host-oym_session=t{43}; Path=\/; Max-Age=7776000; HttpOnly; Secure; SameSite=Strict$/);
+});
+
+test('a refused session clears the cookie (build 003)', async () => {
+  const refused = Object.assign(new Error('not signed in'), { code: '42501' });
+  fakeDatabase(refused);
+  const answer = await worker.fetch(
+    new Request(APP + '/api/me', { headers: { Cookie: '__Host-oym_session=' + 't'.repeat(43) } }),
+    signinEnv,
+  );
+  assert.deepEqual(await answer.json(), { signedIn: false });
+  assert.match(answer.headers.get('set-cookie'), /Max-Age=0/);
+});
+
+test('sign-in refuses a bad body and a missing database, without details (build 003)', async () => {
+  fakeDatabase([]);
+  const bad = await worker.fetch(
+    new Request(APP + '/api/setup/start', { method: 'POST', headers: { Origin: APP }, body: 'not json' }),
+    signinEnv,
+  );
+  assert.equal(bad.status, 400);
+  assert.deepEqual(await bad.json(), { error: 'bad-request' });
+  const big = await worker.fetch(
+    new Request(APP + '/api/setup/start', { method: 'POST', headers: { Origin: APP }, body: 'x'.repeat(30000) }),
+    signinEnv,
+  );
+  assert.equal(big.status, 413);
+  const noDb = await worker.fetch(
+    new Request(APP + '/api/signin/start', { method: 'POST', headers: { Origin: APP }, body: '{}' }),
+    { ...env, APP_ORIGIN: APP },
+  );
+  assert.equal(noDb.status, 503);
+});
+
+test('a wrong setup code is a 401 with a code the app can put in plain words (build 003)', async () => {
+  fakeDatabase([{ v: { refused: 'code-not-recognised' } }]);
+  const answer = await worker.fetch(
+    new Request(APP + '/api/setup/start', {
+      method: 'POST',
+      headers: { Origin: APP },
+      body: JSON.stringify({ code: 'NOPE' }),
+    }),
+    signinEnv,
+  );
+  assert.equal(answer.status, 401);
+  assert.deepEqual(await answer.json(), { error: 'code-not-recognised' });
+});
