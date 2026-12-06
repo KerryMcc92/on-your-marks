@@ -36,6 +36,9 @@ jobs:
       - name: The Worker
         if: ${{ !cancelled() }}
         run: npm run test:worker
+      - name: The database's rules (Postgres in memory, built from the migrations)
+        if: ${{ !cancelled() }}
+        run: npm run test:db
       - name: The app, in a browser
         if: ${{ !cancelled() }}
         run: npm test

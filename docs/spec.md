@@ -11,7 +11,7 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - **Recorded:** ticks, the weight actually used, how a session felt (easy / about right / hard), and his history. Used to suggest going heavier.
 - **Alerts:** morning heads-up at his time; evening nudge only if nothing's ticked; a rest-day message.
 - **Hosting:** one Cloudflare Worker serving the app, the API and the alert schedule, on a free `workers.dev` address (Kerry: "A"). *Rejected:* Cloudflare Pages plus a separate Worker for the schedule (two things to deploy and keep in step).
-- **Database:** Neon Postgres, separate staging and production projects built from the same migrations; only the Worker talks to it. *Rejected:* Supabase (Kerry prefers Neon for new apps).
+- **Database:** Neon Postgres, separate staging and production projects built from the same migrations; only the Worker talks to it, using Neon's library over HTTPS. Claude runs staging migrations through Kerry's Neon connection; production only when Kerry asks. *Rejected:* Supabase (Kerry prefers Neon for new apps); Cloudflare Hyperdrive (nothing gained for one person); Kerry pasting SQL from her phone (slower; still possible).
 - **Sign-in:** passkey (Face ID). Lost passkey: Kerry makes a new one-time setup code and Mark re-registers; his data is kept. *Rejected:* emailed codes; a private link with no sign-in; a recovery code Mark keeps.
 - **Accounts:** Kerry's own GitHub, Cloudflare and Neon accounts (a family app, not a business), with two-step sign-in on each.
 - **Build standard:** Kerry's app build standard, without the parts meant for businesses with customers – no owner area, pause switch, formal privacy notice or owner guide; Mark gets a one-page guide instead. Everything else stays (Kerry: "Yes", 6 Dec 2026).
@@ -19,6 +19,17 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - **Passkeys belong to one web address.** Moving to a different address later means Mark registers again.
 
 ## Builds
+
+### Build 002 – the database (6 Dec 2026)
+
+- Neon project `on-your-marks-staging` (London, Postgres 18) made through Kerry's Neon connection.
+- Migration 001 (foundations): schemas `app` (data), `api` (the only way in) and `private` (nobody); functions closed to everyone by default; the record of migrations; the Worker's login `oym_worker`, made with SQL so it is not an administrator (Neon's dashboard-made roles get `neon_superuser`, which can bypass row level security), with a random first password nobody knows; `api.ping()` for the health check.
+- Migration 002 (the starting programme): every session and all four rounds of exercises from "Mark's training programme (v1)" – six sessions, 69 items. Kept as the starting plan, never edited in place, so Mark's later changes can always be undone.
+- Both run on staging by Claude through the Neon connection (Kerry: "A"); every check-file line said ok; staging's schema fingerprint (58 rows) matches the migrations exactly and is saved in `db/checks/staging-fingerprint.json`.
+- The Worker: `worker/db.js` reaches the database with Neon's library over HTTPS (Kerry: "A"). *Rejected:* Cloudflare Hyperdrive – faster with many people, but another thing to set up, with nothing gained for one. `/api/health` now also says `database`: `ok`, `not-set` (no secret yet) or `unreachable` (never the reason).
+- Checks: 10 database checks on real Postgres 18 in memory (PGlite 0.5.17 – the same Postgres version as Neon), including the Worker's login being refused every table and every create, new functions being closed by default, the whole programme, refusing nonsense, and the fingerprint (shown failing on a changed migration). 3 new Worker checks (health through `api.ping` only; nothing leaked on failure). Mark sees no change in this build.
+- Still to do by Kerry: give the Worker its database login (README section 5) so staging's health says `"database":"ok"`.
+- Status: built and pushed; staging deploys from `main`.
 
 ### Build 001 – the start (6 Dec 2026)
 

@@ -9,14 +9,17 @@
   "scripts": {
     "test": "node tests/run-tests.mjs",
     "test:worker": "node tests/worker.test.mjs",
+    "test:db": "node tests/db.test.mjs",
+    "fingerprint": "node tools/fingerprint.mjs",
     "lint": "eslint public worker tests tools",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
-    "check": "npm run format:check && npm run lint && npm run test:worker && npm test",
+    "check": "npm run format:check && npm run lint && npm run test:worker && npm run test:db && npm test",
     "icons": "node tools/make-icons.mjs",
     "fonts": "node tools/copy-fonts.mjs"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "0.5.17",
     "@eslint/js": "10.0.1",
     "@fontsource/barlow-condensed": "5.3.0",
     "@fontsource/inter": "5.3.0",
@@ -25,5 +28,8 @@
     "playwright": "1.63.0",
     "prettier": "3.9.10",
     "wrangler": "4.171.0"
+  },
+  "dependencies": {
+    "@neondatabase/serverless": "1.2.2"
   }
 }

@@ -11,8 +11,9 @@ Built and looked after by Kerry. The standing rules for any AI or developer are 
 | `public/` | The app itself – published exactly as it is. `index.html` (every screen), `app.js` (start-up, tabs, offline copy), `parts/` (the screens and helpers), `app.css`, `sw.js` (offline copy), `manifest.json`, `icons/`, `fonts/` (self-hosted), `_headers` (security headers), `404.html`, `robots.txt` |
 | `worker/` | The Cloudflare Worker: serves the app, answers `/api/…`, and (from build 006) sends the alerts on a schedule |
 | `wrangler.jsonc` | Cloudflare settings. A plain deploy goes to **staging**; production only with `--env production` |
+| `db/` | The database: `migrations/` (numbered, run in order), `checks/` (a read-only check file per migration – every line must say ok – and `staging-fingerprint.json`), `fingerprint.sql` (section 6) |
 | `tests/` | The checks (section 3) |
-| `tools/` | Small helpers: `make-icons.mjs` draws the icons, `copy-fonts.mjs` copies the fonts from npm |
+| `tools/` | Small helpers: `make-icons.mjs` draws the icons, `copy-fonts.mjs` copies the fonts from npm, `sql-statements.mjs` splits a migration into statements (or phone-sized parts), `fingerprint.mjs` works out the schema fingerprint |
 | `security/accepted-findings.json` | Security-scan findings already looked at, each with a reason |
 | `.github/workflows/` | `checks.yml` runs every check on every push (no secrets); `deploy.yml` deploys when Kerry presses Run |
 | `docs/spec.md` | What each build changed and why, and the decisions in force |
@@ -20,7 +21,7 @@ Built and looked after by Kerry. The standing rules for any AI or developer are 
 ## 2. How it fits together
 
 - **One Cloudflare Worker** serves the app's files and its API, on a free `workers.dev` address. Staging and production are separate Workers (`on-your-marks-staging`, `on-your-marks`).
-- **The database (from build 002) is Neon Postgres**: separate staging and production projects, both built from the same migration files. Only the Worker talks to it; the browser never holds a database key.
+- **The database is Neon Postgres 18** in London: staging is the Neon project `on-your-marks-staging`; production gets its own project at launch, built fresh from the same migration files. Only the Worker talks to it (`worker/db.js`, Neon's library over HTTPS), logging in as `oym_worker`, which can run the `api` functions and nothing else. The browser never holds a database address or key.
 - **Sign-in (build 003) is a passkey** – Face ID on Mark's iPhone. The first passkey is set up with a one-time code from Kerry.
 - **Alerts (build 006)** are web push, sent by the Worker's schedule. On iPhone they need the app added to the Home Screen (iOS 16.4 or later).
 
@@ -34,7 +35,7 @@ npx playwright install chromium
 npm run check
 ```
 
-`npm run check` runs, in order: Prettier (layout), ESLint (code slips), the Worker's checks, and the app's checks in a real browser (`tests/run-tests.mjs`). The app checks run under the real security headers, against a small stand-in for Cloudflare that hands `/api/…` to the real Worker code.
+`npm run check` runs, in order: Prettier (layout), ESLint (code slips), the Worker's checks, the database's checks (`tests/db.test.mjs`: a real Postgres 18 in memory – PGlite – built from the migrations), and the app's checks in a real browser (`tests/run-tests.mjs`). The app checks run under the real security headers, against a small stand-in for Cloudflare that hands `/api/…` to the real Worker code.
 
 - One check only: `node tests/run-tests.mjs "Today"`.
 - In Safari's engine: `npx playwright install webkit`, then `OYM_BROWSER=webkit npm test` (PowerShell: `$env:OYM_BROWSER='webkit'; npm test`).
@@ -55,6 +56,16 @@ Staging: https://on-your-marks-staging.mccullough-kerry.workers.dev (health: `/a
 
 **Deploying production:** not set up yet; decided before launch. `.github/workflows/deploy.yml` (a manual Run button that runs every check first, using Cloudflare keys Kerry adds to GitHub herself) is one option, kept for that.
 
-## 5. Security in short
+## 5. The database: making a change
 
-Strict security headers on everything (`public/_headers`, and the same on API answers); no scripts, handlers or styles written into pages; fonts and code served from the app's own address only; screens built with `textContent`, never `innerHTML`; nothing secret in the repository or in `public/`.
+1. A new numbered file in `db/migrations/` and a read-only check file in `db/checks/`. Every new rule, and every fix to one, gets a check in `tests/db.test.mjs`, shown failing first.
+2. `npm run test:db` passes except the fingerprint check (staging hasn't got the change yet).
+3. **Staging:** Claude runs the migration through Kerry's Neon connection (Kerry: "A", 6 Dec 2026), one statement at a time (`node tools/sql-statements.mjs <file>`), then the check file – every line must say ok. Kerry can instead paste it into Neon's SQL Editor in parts: `node tools/sql-statements.mjs <file> --parts`.
+4. Run `node tools/fingerprint.mjs --query` on staging. Its `n` and `hash` must equal `node tools/fingerprint.mjs`; only then save it with `node tools/fingerprint.mjs --save` and commit.
+5. **Production:** never without Kerry asking.
+
+**The Worker's database login (once per database, Kerry):** the `oym_worker` login is made by migration 001 with a random password nobody knows. To connect the Worker: Neon dashboard → the project → **Roles** → `oym_worker` → **Reset password**; then **Connect**, choose role `oym_worker`, copy the connection string; then Cloudflare → Workers & Pages → the Worker → **Settings → Variables and Secrets → Add** → type **Secret**, name `DATABASE_URL`, paste, **Deploy**. `/api/health` then says `"database":"ok"`. Never make this login in Neon's dashboard: dashboard-made roles are administrators.
+
+## 6. Security in short
+
+The database's rules live in the database: row level security on every table, a `private` schema nobody can reach, and `security definer` functions with an empty search path as the only way in. Strict security headers on everything (`public/_headers`, and the same on API answers); no scripts, handlers or styles written into pages; fonts and code served from the app's own address only; screens built with `textContent`, never `innerHTML`; nothing secret in the repository or in `public/`.

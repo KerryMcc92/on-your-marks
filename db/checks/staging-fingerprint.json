@@ -1,0 +1,137 @@
+{
+  "savedAt": "2026-12-06T11:16:01.607Z",
+  "n": 58,
+  "hash": "2846fd7a92ef8053a2c1d0f6874a280c",
+  "rows": [
+    ["column", "app.item_template.duration", "text notnull=false"],
+    ["column", "app.item_template.name", "text notnull=true"],
+    ["column", "app.item_template.note", "text notnull=false"],
+    ["column", "app.item_template.reps", "text notnull=false"],
+    ["column", "app.item_template.round", "smallint notnull=true"],
+    ["column", "app.item_template.session_position", "smallint notnull=true"],
+    ["column", "app.item_template.sets", "smallint notnull=false"],
+    ["column", "app.item_template.sort", "smallint notnull=true"],
+    ["column", "app.session_template.code", "text notnull=true"],
+    ["column", "app.session_template.effort", "text notnull=false"],
+    ["column", "app.session_template.kind", "text notnull=true"],
+    ["column", "app.session_template.minutes", "smallint notnull=false"],
+    ["column", "app.session_template.name", "text notnull=true"],
+    ["column", "app.session_template.position", "smallint notnull=true"],
+    ["column", "app.session_template.title", "text notnull=true"],
+    ["column", "app.session_template.warmup", "text notnull=false"],
+    ["column", "private.migrations.applied_at", "timestamp with time zone notnull=true default=now()"],
+    ["column", "private.migrations.name", "text notnull=true"],
+    ["constraint", "app.item_template.item_template_check", "CHECK (((reps IS NULL) OR (sets IS NOT NULL)))"],
+    [
+      "constraint",
+      "app.item_template.item_template_duration_check",
+      "CHECK (((length(duration) >= 1) AND (length(duration) <= 40)))"
+    ],
+    [
+      "constraint",
+      "app.item_template.item_template_name_check",
+      "CHECK (((length(name) >= 1) AND (length(name) <= 60)))"
+    ],
+    [
+      "constraint",
+      "app.item_template.item_template_note_check",
+      "CHECK (((length(note) >= 1) AND (length(note) <= 120)))"
+    ],
+    ["constraint", "app.item_template.item_template_pkey", "PRIMARY KEY (session_position, round, sort)"],
+    [
+      "constraint",
+      "app.item_template.item_template_reps_check",
+      "CHECK (((length(reps) >= 1) AND (length(reps) <= 30)))"
+    ],
+    ["constraint", "app.item_template.item_template_round_check", "CHECK (((round >= 1) AND (round <= 4)))"],
+    [
+      "constraint",
+      "app.item_template.item_template_session_position_fkey",
+      "FOREIGN KEY (session_position) REFERENCES app.session_template(\"position\")"
+    ],
+    ["constraint", "app.item_template.item_template_sets_check", "CHECK (((sets >= 1) AND (sets <= 20)))"],
+    ["constraint", "app.item_template.item_template_sort_check", "CHECK (((sort >= 1) AND (sort <= 20)))"],
+    [
+      "constraint",
+      "app.session_template.session_template_check",
+      "CHECK (((kind = 'rest'::text) = (minutes IS NULL)))"
+    ],
+    [
+      "constraint",
+      "app.session_template.session_template_code_check",
+      "CHECK ((code ~ '^[a-z][a-z0-9-]{1,30}$'::text))"
+    ],
+    ["constraint", "app.session_template.session_template_code_key", "UNIQUE (code)"],
+    ["constraint", "app.session_template.session_template_effort_check", "CHECK ((length(effort) <= 80))"],
+    [
+      "constraint",
+      "app.session_template.session_template_kind_check",
+      "CHECK ((kind = ANY (ARRAY['strength'::text, 'engine'::text, 'walk'::text, 'steady'::text, 'rest'::text])))"
+    ],
+    [
+      "constraint",
+      "app.session_template.session_template_minutes_check",
+      "CHECK (((minutes >= 5) AND (minutes <= 120)))"
+    ],
+    [
+      "constraint",
+      "app.session_template.session_template_name_check",
+      "CHECK (((length(name) >= 1) AND (length(name) <= 40)))"
+    ],
+    ["constraint", "app.session_template.session_template_pkey", "PRIMARY KEY (\"position\")"],
+    [
+      "constraint",
+      "app.session_template.session_template_position_check",
+      "CHECK (((\"position\" >= 1) AND (\"position\" <= 6)))"
+    ],
+    [
+      "constraint",
+      "app.session_template.session_template_title_check",
+      "CHECK (((length(title) >= 1) AND (length(title) <= 60)))"
+    ],
+    ["constraint", "app.session_template.session_template_warmup_check", "CHECK ((length(warmup) <= 200))"],
+    ["constraint", "private.migrations.migrations_name_check", "CHECK ((name ~ '^[0-9]{3}_[a-z0-9_]+$'::text))"],
+    ["constraint", "private.migrations.migrations_pkey", "PRIMARY KEY (name)"],
+    [
+      "function",
+      "api.ping()",
+      "returns jsonb definer=true volatile=s config=search_path=\"\" code=c3df4ecf5c9d02b74324cc129b6bf4c0"
+    ],
+    ["grant", "function api.ping() to owner", "EXECUTE"],
+    ["grant", "function api.ping() to oym_worker", "EXECUTE"],
+    ["grant", "schema api to owner", "CREATE,USAGE"],
+    ["grant", "schema api to oym_worker", "USAGE"],
+    ["grant", "schema app to owner", "CREATE,USAGE"],
+    ["grant", "schema private to owner", "CREATE,USAGE"],
+    ["grant", "table app.item_template to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    [
+      "grant",
+      "table app.session_template to owner",
+      "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"
+    ],
+    ["grant", "table private.migrations to owner", "DELETE,INSERT,MAINTAIN,REFERENCES,SELECT,TRIGGER,TRUNCATE,UPDATE"],
+    [
+      "index",
+      "app.item_template_pkey",
+      "CREATE UNIQUE INDEX item_template_pkey ON app.item_template USING btree (session_position, round, sort)"
+    ],
+    [
+      "index",
+      "app.session_template_code_key",
+      "CREATE UNIQUE INDEX session_template_code_key ON app.session_template USING btree (code)"
+    ],
+    [
+      "index",
+      "app.session_template_pkey",
+      "CREATE UNIQUE INDEX session_template_pkey ON app.session_template USING btree (\"position\")"
+    ],
+    [
+      "index",
+      "private.migrations_pkey",
+      "CREATE UNIQUE INDEX migrations_pkey ON private.migrations USING btree (name)"
+    ],
+    ["table", "app.item_template", "kind=r rls=true force=false"],
+    ["table", "app.session_template", "kind=r rls=true force=false"],
+    ["table", "private.migrations", "kind=r rls=true force=false"]
+  ]
+}

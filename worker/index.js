@@ -5,12 +5,14 @@
    - answers the app's API at /api/… (only these requests run this code first – wrangler.jsonc, run_worker_first);
    - from build 006, sends the alerts on a schedule.
 
-   Build 001: only /api/health, which says the Worker is up and which build and environment it is.
-   The Worker will be the only thing that talks to the database (build 002); the browser never holds a database key.
+   /api/health says the Worker is up, which build and environment it is, and (build 002) whether it can reach the
+   database – through api.ping(), which says nothing about Mark. The Worker is the only thing that talks to the
+   database (worker/db.js); the browser never holds a database key.
 
    Every API answer: JSON, never cached, the same protections as the app's files, and never internal error text. */
 
 import { BUILD } from './build.js';
+import { database } from './db.js';
 
 const API_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
@@ -26,10 +28,27 @@ export function json(body, status = 200, extra = {}) {
   return new Response(JSON.stringify(body), { status, headers: { ...API_HEADERS, ...extra } });
 }
 
+/* 'ok', 'not-set' (no DATABASE_URL secret yet) or 'unreachable' – never the reason, which could carry details. */
+async function databaseHealth(env) {
+  const sql = database(env);
+  if (!sql) return 'not-set';
+  try {
+    const rows = await sql.query('select api.ping() as answer');
+    return rows && rows[0] && rows[0].answer && rows[0].answer.ok === true ? 'ok' : 'unreachable';
+  } catch {
+    return 'unreachable';
+  }
+}
+
 async function api(request, env, url) {
   if (url.pathname === '/api/health') {
     if (request.method !== 'GET') return json({ error: 'not-allowed' }, 405, { Allow: 'GET' });
-    return json({ ok: true, build: BUILD, environment: env.ENVIRONMENT || 'unknown' });
+    return json({
+      ok: true,
+      build: BUILD,
+      environment: env.ENVIRONMENT || 'unknown',
+      database: await databaseHealth(env),
+    });
   }
   return json({ error: 'not-found' }, 404);
 }

@@ -43,8 +43,9 @@ Read `README.md` first: it says what everything is, how to run the checks and ho
 - `worker/` is the Cloudflare Worker: the API at `/api/…` and, from build 006, the alert schedule.
 - The database (from build 002) lives in `db/`: numbered migrations, a read-only check file per migration, and checks run on a real Postgres in-process (PGlite).
 
-## The database (from build 002)
+## The database
 
 - Rules live in the database, never only in the Worker: row level security on every table, a `private` schema with all access revoked, and `security definer` functions with `set search_path = ''` that check the session first (errcode 42501 when refused).
 - The Worker logs in as a restricted role that can only run the `api` functions.
-- A database change is a new numbered migration plus a check file. Kerry runs it on staging first. SQL she may paste from her phone goes in parts of under about 3,500 characters.
+- A database change is a new numbered migration plus a check file (README section 5). Claude runs it on staging through Kerry's Neon connection (Kerry: "A", 6 Dec 2026), runs the check file, and saves the new staging fingerprint only when it matches. If Kerry pastes SQL herself, give it in parts of under about 3,500 characters (`node tools/sql-statements.mjs <file> --parts`).
+- Never make or reset a database login through the Neon connection, and never fetch a connection string: they carry passwords. Kerry does those in Neon's dashboard and puts them straight into Cloudflare.
