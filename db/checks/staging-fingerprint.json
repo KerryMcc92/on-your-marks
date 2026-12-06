@@ -1,7 +1,7 @@
 {
-  "savedAt": "2026-12-06T17:25:25.662Z",
-  "n": 411,
-  "hash": "b3ecf6c9282686adfab1df28dae72cb3",
+  "savedAt": "2026-12-06T22:24:43.282Z",
+  "n": 417,
+  "hash": "d76c1802c9159768cffb97dd5da8add6",
   "rows": [
     [
       "column",
@@ -538,6 +538,11 @@
     ],
     [
       "function",
+      "api.setup_start_limited(code text, challenge text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=57a5a0189843da8ada274754d5da04f3"
+    ],
+    [
+      "function",
       "api.signin_finish(credential_id text, new_counter bigint, token text)",
       "returns jsonb definer=true volatile=v config=search_path=\"\" code=947199820ec5f3345c7d7287622714b4"
     ],
@@ -545,6 +550,11 @@
       "function",
       "api.signin_start(challenge text)",
       "returns jsonb definer=true volatile=v config=search_path=\"\" code=96e9d1d4303ec98e320022c31d00da10"
+    ],
+    [
+      "function",
+      "api.signin_start_limited(challenge text)",
+      "returns jsonb definer=true volatile=v config=search_path=\"\" code=8b2d054f5bafdba62c2c9b5ba7fecf59"
     ],
     [
       "function",
@@ -733,10 +743,14 @@
     ["grant", "function api.setup_finish(setup_code_id uuid, credential_id text, public to oym_worker", "EXECUTE"],
     ["grant", "function api.setup_start(code text, challenge text) to owner", "EXECUTE"],
     ["grant", "function api.setup_start(code text, challenge text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.setup_start_limited(code text, challenge text) to owner", "EXECUTE"],
+    ["grant", "function api.setup_start_limited(code text, challenge text) to oym_worker", "EXECUTE"],
     ["grant", "function api.signin_finish(credential_id text, new_counter bigint, token to owner", "EXECUTE"],
     ["grant", "function api.signin_finish(credential_id text, new_counter bigint, token to oym_worker", "EXECUTE"],
     ["grant", "function api.signin_start(challenge text) to owner", "EXECUTE"],
     ["grant", "function api.signin_start(challenge text) to oym_worker", "EXECUTE"],
+    ["grant", "function api.signin_start_limited(challenge text) to owner", "EXECUTE"],
+    ["grant", "function api.signin_start_limited(challenge text) to oym_worker", "EXECUTE"],
     ["grant", "function api.signout(token text) to owner", "EXECUTE"],
     ["grant", "function api.signout(token text) to oym_worker", "EXECUTE"],
     ["grant", "function api.skip(token text) to owner", "EXECUTE"],
