@@ -26,7 +26,7 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - Found by Kerry on her iPhone (Home Screen app): Today's heading started under the clock and battery. Installed, the app runs full-screen under a see-through status bar (`viewport-fit=cover`, `black-translucent`). Builds 001–003 had a preview banner at the top that made room for it; build 004 removed the banner and nothing took its place. My miss.
 - Fix: Today's red header and the Plan and Alerts tops now add the status bar's height (`env(safe-area-inset-top)`) to their top padding, as the sign-in screen already did.
 - Check "Every screen's top leaves room for the iPhone status bar", shown failing on build 005 first. The browsers used for checks have no status bar, so it reads the styles.
-- Status: built and pushed; staging deploys from `main`.
+- Status: **released to staging** (6 Dec 2026, Kerry confirmed on her iPhone).
 
 ### Build 005 – the Plan: Mark's own plan, which he can change (6 Dec 2026)
 
@@ -35,7 +35,7 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - Rules held by the database: only his own plan; a name is required; sets 1–20; text lengths capped; up to 20 exercises a round; rest days have none; reps without sets means one set. Restoring today's session mid-workout starts its ticks afresh (the exercises are new copies).
 - The app: the Plan tab – the cycle with where he is (Round 1 of 4, NOW, EDITED), each session's four rounds, Edit (name, sets, reps, time, note or demo link, "uses a kettlebell"; this round / every round; move up / down; remove), + Add exercise, Restore this session / the whole plan (each needs a second tap). Switching tabs reloads, so a Plan change shows on Today straight away.
 - Checks: 13 new database checks (including the migration moving existing ticks), 3 new Worker checks, 7 new app checks (edit → Today, every-round add, move and remove, two-tap restore, a nameless exercise, the rest day). Run on staging by Claude; every check-file line ok; fingerprint matching.
-- Status: built and pushed; staging deploys from `main`.
+- Status: **released to staging** (6 Dec 2026, Kerry confirmed on her iPhone).
 
 ### Build 004 – Today, for real (6 Dec 2026)
 
@@ -45,7 +45,7 @@ What the app is, the decisions in force (with what was rejected), and what each 
 - The app: the real Today screen – the session, warm-up, exercises with details ("3 × 10 · soft, quiet landings"), weight boxes ("kg used" / "kg last time"), Finished → How did it feel?, Do it tomorrow → Do it today after all, Skip; rest, done and moved days each with their own words; Tomorrow / Up next. Offline, the last saved workout shows, and says so. If the session has ended elsewhere, back to the sign-in screen. The sample workout (`parts/sample.js`) is gone.
 - Added while building (not asked, small): Skip after ticking something asks for Finished instead, so the ticks count; ticking a kettlebell exercise without touching its box records last time's weight as the weight used; the feel question scrolls into view when it opens.
 - Checks: 12 new database checks (start, ticks, weights, finishing, early finish, a missed day, Do it tomorrow and back, skip, rest days, laps, last time's weight, the Worker's login refused); 4 new Worker checks; 8 new and rewritten app checks against the real plan. Run on staging by Claude; every check-file line ok; fingerprint 248 rows, matching.
-- Status: built and pushed; staging deploys from `main`.
+- Status: **released to staging** (6 Dec 2026, Kerry confirmed on her iPhone).
 
 ### Build 003 – signing in with Face ID (6 Dec 2026)
 
